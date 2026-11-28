@@ -1,0 +1,29 @@
+{
+  "name": "pesarecon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An accountant-first, multi-client M-Pesa reconciliation platform",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm dev:web",
+    "dev:web": "pnpm --filter @pesarecon/shared build && pnpm --filter @pesarecon/web dev",
+    "dev:api": "pnpm --filter @pesarecon/api dev",
+    "build": "pnpm -r build",
+    "build:web": "pnpm --filter @pesarecon/shared build && pnpm --filter @pesarecon/web build",
+    "build:api": "pnpm --filter @pesarecon/api^... build && pnpm --filter @pesarecon/api build",
+    "typecheck": "pnpm -r typecheck",
+    "typecheck:api": "pnpm --filter @pesarecon/api typecheck",
+    "test": "pnpm -r test",
+    "test:api": "pnpm --filter @pesarecon/api test",
+    "lint": "pnpm -r lint",
+    "clean": "pnpm -r clean",
+    "db:generate": "pnpm --filter @pesarecon/database db:generate",
+    "db:migrate": "pnpm --filter @pesarecon/database db:migrate",
+    "db:studio": "pnpm --filter @pesarecon/database db:studio",
+    "db:check": "pnpm --filter @pesarecon/database db:check"
+  }
+}

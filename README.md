@@ -4,7 +4,7 @@
 
 PesaRecon helps accountants and bookkeepers reconcile M-Pesa payments against business invoices, identify discrepancies, and maintain traceable financial records across multiple client businesses.
 
-> **Development status:** Pre-development planning. Not yet production-ready.
+> **Development status:** Foundation integration. Product workflows are not yet implemented and the system is not production-ready.
 
 ---
 
@@ -102,7 +102,7 @@ These features may be evaluated after the initial product is validated.
 | CSV processing | Papa Parse |
 | XLSX processing | ExcelJS |
 | Unit testing | Vitest |
-| E2E testing | Playwright |
+| E2E testing | Playwright (planned; not configured yet) |
 | API testing | Fastify inject |
 
 ## 5. Architecture
@@ -121,7 +121,7 @@ Business logic is organised into modules rather than separate microservices.
 
 This keeps development and deployment manageable while preserving clear boundaries between application responsibilities.
 
-See `ARCHITECTURE.md` for the complete architecture.
+See `docs/ARCHITECTURE.md` for the complete architecture.
 
 ## 6. Repository Structure
 
@@ -139,7 +139,7 @@ pesarecon/
 ├── docs/
 │   ├── PRODUCT_SPEC.md
 │   ├── ARCHITECTURE.md
-│   ├── DATABASE_DESIGN.md
+│   ├── DATABASE_DESIGN.docx
 │   ├── TEST_PLAN.md
 │   └── QA_TRACKER.md
 │
@@ -151,7 +151,6 @@ pesarecon/
 ├── package.json
 ├── pnpm-workspace.yaml
 ├── pnpm-lock.yaml
-├── docker-compose.yml
 └── README.md
 ```
 
@@ -162,25 +161,25 @@ The actual structure may evolve through documented architectural decisions.
 Development requires:
 
 - Linux, macOS, or Windows with a supported development environment.
-- Node.js LTS.
-- pnpm.
+- Node.js 20 or later.
+- pnpm 9 or later (the repository pins pnpm 12.23.0).
 - PostgreSQL.
 - Git.
 
-Docker Compose may be used to run PostgreSQL locally.
+The repository does not currently include a Docker Compose configuration.
+PostgreSQL may be run locally or in a separately managed Docker container.
 
-The application itself should remain runnable without requiring Docker.
-
-Exact supported versions will be pinned during Milestone M0.
+Node.js and pnpm requirements are declared in the root package manifest.
+PostgreSQL is required for API readiness and database integration tests.
 
 ## 8. Installation
 
-The following instructions describe the intended setup once the repository and initial application skeleton have been implemented.
+Follow these steps to set up the current workspace.
 
 ### 8.1 Clone the Repository
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/yeske12345/pesarecon.git
 cd pesarecon
 ```
 
@@ -202,19 +201,19 @@ Never commit `.env` or real credentials.
 
 ### 8.4 Start PostgreSQL
 
-If using Docker Compose:
-
-```bash
-docker compose up -d postgres
-```
-
-Alternatively, connect the application to an existing local PostgreSQL installation.
+Start PostgreSQL separately and set `DATABASE_URL` in `.env` to the local
+database. The example file provides development-only local defaults. The
+application itself does not require Docker.
 
 ### 8.5 Run Database Migrations
 
 ```bash
-pnpm db:migrate
+DATABASE_URL=postgresql://user:password@localhost:5432/pesarecon_dev pnpm db:migrate
 ```
+
+Replace the example connection string with your local PostgreSQL URL. The
+migration command reads `DATABASE_URL` from the process environment; it does
+not load `.env` itself.
 
 ### 8.6 Start Development Servers
 
@@ -222,27 +221,37 @@ pnpm db:migrate
 pnpm dev
 ```
 
-The frontend and backend development servers should start according to the configured workspace scripts.
+This starts the frontend. Start the API separately in another terminal:
 
-**Note:** These commands become executable once their corresponding scripts and configurations are implemented.
+```bash
+pnpm dev:api
+```
+
+The API liveness endpoint is available at `http://localhost:4000/api/v1/health`.
+The readiness endpoint reports database availability at
+`http://localhost:4000/api/v1/health/ready`.
 
 ## 9. Development Commands
 
-The intended root commands are:
+The configured root commands are:
 
 | Command | Purpose |
 |---|---|
-| `pnpm dev` | Start development servers |
+| `pnpm dev` | Start the frontend development server |
+| `pnpm dev:api` | Start the API development server |
 | `pnpm build` | Build applications and packages |
+| `pnpm build:api` | Build the API and its workspace dependencies |
+| `pnpm build:web` | Build shared contracts and the frontend |
 | `pnpm typecheck` | Run TypeScript checks |
-| `pnpm lint` | Run linting |
+| `pnpm lint` | Run package lint scripts (currently informational stubs) |
 | `pnpm test` | Run unit and integration tests |
-| `pnpm test:e2e` | Run Playwright tests |
+| `pnpm db:check` | Check Drizzle migration history |
+| `pnpm db:migrate` | Apply database migrations |
 | `pnpm db:generate` | Generate database migrations |
-| `pnpm db:migrate` | Apply migrations |
 | `pnpm db:studio` | Open Drizzle Studio |
 
-Commands will be added as their corresponding functionality is implemented.
+The database integration tests require `DATABASE_URL`; without it, those tests
+are skipped. Playwright end-to-end testing is planned but is not configured yet.
 
 ## 10. Financial Integrity Principles
 
@@ -300,9 +309,9 @@ Important test areas include:
 - Audit history.
 - Export accuracy.
 
-See `TEST_PLAN.md` for detailed test cases.
+See `docs/TEST_PLAN.md` for detailed test cases.
 
-See `QA_TRACKER.md` for implementation progress and milestone acceptance.
+See `docs/QA_TRACKER.md` for implementation progress and milestone acceptance.
 
 ## 13. Documentation
 
@@ -310,7 +319,7 @@ See `QA_TRACKER.md` for implementation progress and milestone acceptance.
 |---|---|
 | `PRODUCT_SPEC.md` | Product requirements and scope |
 | `ARCHITECTURE.md` | Application architecture and module boundaries |
-| `DATABASE_DESIGN.md` | Database entities and financial integrity |
+| `DATABASE_DESIGN.docx` | Database entities and financial integrity |
 | `TEST_PLAN.md` | Testing strategy and acceptance scenarios |
 | `QA_TRACKER.md` | Milestone and defect tracking |
 | `README.md` | Project overview and development setup |
@@ -329,7 +338,7 @@ See `QA_TRACKER.md` for implementation progress and milestone acceptance.
 | M7 | Dashboard, reports and exports |
 | M8 | Hardening and MVP readiness |
 
-Implementation follows the milestone sequence in `QA_TRACKER.md`.
+Implementation follows the milestone sequence in `docs/QA_TRACKER.md`.
 
 ## 15. Product Validation
 
@@ -351,11 +360,18 @@ Commercial assumptions must be validated rather than treated as established fact
 
 ## 16. Current Status
 
-**Stage:** Pre-development planning.
+**Stage:** M0.4 frontend testing and M0.5 foundation integration complete;
+workspace stabilization checks pass.
 
-The six core planning documents have been drafted.
+The frontend foundation and backend API/database foundation are integrated.
+The frontend test suite is included in workspace-wide tests. Build, typecheck,
+database migration, API health/readiness and frontend rendering have been
+verified locally.
+Authentication, imports, reconciliation, financial operations and reporting
+remain unimplemented.
 
-**Next milestone:** M0, repository and development environment setup.
+**Next milestone:** Proceed to M1 shared foundation acceptance. The application
+is not production-ready and its displayed financial data remains synthetic.
 
 ---
 

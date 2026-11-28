@@ -1,0 +1,557 @@
+import { randomUUID } from "node:crypto";
+import type { DatabaseClient } from "@pesarecon/database";
+import { ConflictError } from "@pesarecon/shared";
+import { describe, expect, it } from "vitest";
+import { buildApp } from "../../app.js";
+import { loadEnv } from "../../config/env.js";
+import { authenticate, createAuthenticateHook } from "../../plugins/authenticate.js";
+import {
+  createPostgresAuthRepository,
+  type AuthRepository,
+  type AuthSessionRecord,
+  type AuthUserRecord,
+} from "./auth.repository.js";
+import authRoutes from "./auth.routes.js";
+import { createAuthService } from "./auth.service.js";
+import { SESSION_COOKIE_NAME } from "./cookies.js";
+import { hashSessionToken } from "./session.js";
+
+const testEnv = loadEnv({
+  NODE_ENV: "test",
+  APP_NAME: "PesaRecon",
+  APP_VERSION: "0.1.0",
+  LOG_LEVEL: "silent",
+});
+
+interface InMemoryAuthStore {
+  users: AuthUserRecord[];
+  sessions: AuthSessionRecord[];
+  repository: AuthRepository;
+}
+
+function createInMemoryAuthStore(now: () => Date = () => new Date()): InMemoryAuthStore {
+  const users: AuthUserRecord[] = [];
+  const sessions: AuthSessionRecord[] = [];
+
+  const repository: AuthRepository = {
+    async findUserByEmail(email) {
+      const normalized = email.trim().toLowerCase();
+      return users.find((u) => u.email.toLowerCase() === normalized) ?? null;
+    },
+
+    async findUserById(userId) {
+      return users.find((u) => u.id === userId) ?? null;
+    },
+
+    async createUser(input) {
+      if (users.some((u) => u.email.toLowerCase() === input.email.toLowerCase())) {
+        throw new ConflictError("An account with this email already exists.");
+      }
+
+      const timestamp = now();
+      const user: AuthUserRecord = {
+        id: randomUUID(),
+        email: input.email,
+        passwordHash: input.passwordHash,
+        fullName: input.fullName,
+        isActive: true,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+      users.push(user);
+      return user;
+    },
+
+    async createSession(input) {
+      const session: AuthSessionRecord = {
+        id: randomUUID(),
+        userId: input.userId,
+        tokenHash: input.tokenHash,
+        expiresAt: input.expiresAt,
+        createdAt: now(),
+        revokedAt: null,
+      };
+      sessions.push(session);
+      return session;
+    },
+
+    async findSessionWithUserByTokenHash(tokenHash) {
+      const session = sessions.find((s) => s.tokenHash === tokenHash);
+      if (!session) return null;
+      const user = users.find((u) => u.id === session.userId);
+      if (!user) return null;
+      return { session, user };
+    },
+
+    async revokeSessionById(sessionId, revokedAt) {
+      const session = sessions.find((s) => s.id === sessionId);
+      if (session && session.revokedAt === null) {
+        session.revokedAt = revokedAt;
+      }
+    },
+  };
+
+  return { users, sessions, repository };
+}
+
+function extractSessionCookiePair(setCookieHeader: string | string[] | undefined): {
+  rawHeader: string;
+  cookiePair: string;
+  rawToken: string;
+} {
+  const rawHeader = Array.isArray(setCookieHeader)
+    ? setCookieHeader[0] ?? ""
+    : setCookieHeader ?? "";
+  const cookiePair = rawHeader.split(";")[0] ?? "";
+  const rawToken = decodeURIComponent(
+    cookiePair.slice(`${SESSION_COOKIE_NAME}=`.length)
+  );
+  return { rawHeader, cookiePair, rawToken };
+}
+
+async function createAuthTestApp(options?: {
+  now?: () => Date;
+  sessionTtlMs?: number;
+  env?: ReturnType<typeof loadEnv>;
+}) {
+  let currentTime = new Date("2026-11-28T10:00:00.000Z");
+  const now = options?.now ?? (() => currentTime);
+  const store = createInMemoryAuthStore(now);
+  const authService = createAuthService(store.repository, {
+    now,
+    sessionTtlMs: options?.sessionTtlMs,
+  });
+
+  const app = await buildApp({
+    env: options?.env ?? testEnv,
+    logger: false,
+  });
+
+  await app.register(authRoutes, { prefix: "/api/v1/auth", authService });
+
+  // Sample protected route verifying the shared `request.auth` contract.
+  app.get(
+    "/api/v1/protected-sample",
+    { preHandler: [createAuthenticateHook(() => authService)] },
+    async (request) => {
+      return { data: { auth: request.auth } };
+    }
+  );
+
+  return {
+    app,
+    store,
+    authService,
+    advanceTimeMs(ms: number) {
+      currentTime = new Date(currentTime.getTime() + ms);
+    },
+  };
+}
+
+describe("auth routes and authenticate preHandler", () => {
+  it("registers a user, hashes password and session token, and sets an HttpOnly cookie", async () => {
+    const { app, store } = await createAuthTestApp();
+    try {
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register",
+        payload: {
+          email: "Accountant@PesaRecon.test",
+          password: "StrongPassword!123",
+          fullName: "Jane Wanjiku",
+        },
+      });
+
+      expect(response.statusCode).toBe(201);
+      const body = response.json();
+      expect(body.data.user).toMatchObject({
+        email: "accountant@pesarecon.test",
+        fullName: "Jane Wanjiku",
+        isActive: true,
+      });
+      expect(body.data.user.passwordHash).toBeUndefined();
+      expect(body.data.session.id).toBeTypeOf("string");
+
+      const { rawHeader, rawToken } = extractSessionCookiePair(
+        response.headers["set-cookie"]
+      );
+      expect(rawHeader).toContain(`${SESSION_COOKIE_NAME}=`);
+      expect(rawHeader).toContain("HttpOnly");
+      expect(rawHeader).toContain("SameSite=Lax");
+      expect(rawHeader).toContain("Path=/");
+      expect(rawHeader).not.toContain("Secure");
+      expect(rawToken.length).toBeGreaterThanOrEqual(40);
+
+      // Database records never store plaintext password or raw session token.
+      expect(store.users).toHaveLength(1);
+      expect(store.users[0]?.passwordHash).toMatch(/^scrypt\$/);
+      expect(store.users[0]?.passwordHash).not.toContain("StrongPassword!123");
+
+      expect(store.sessions).toHaveLength(1);
+      expect(store.sessions[0]?.tokenHash).toBe(hashSessionToken(rawToken));
+      expect(store.sessions[0]?.tokenHash).not.toBe(rawToken);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("rejects duplicate email registration with 409 CONFLICT", async () => {
+    const { app } = await createAuthTestApp();
+    try {
+      const first = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register",
+        payload: {
+          email: "dup@pesarecon.test",
+          password: "StrongPassword!123",
+          fullName: "First User",
+        },
+      });
+      expect(first.statusCode).toBe(201);
+
+      const second = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register",
+        payload: {
+          email: "DUP@pesarecon.test",
+          password: "AnotherPassword!123",
+          fullName: "Second User",
+        },
+      });
+      expect(second.statusCode).toBe(409);
+      expect(second.json().error.code).toBe("CONFLICT");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("validates register and login payloads with 400 VALIDATION_ERROR", async () => {
+    const { app } = await createAuthTestApp();
+    try {
+      const badRegister = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register",
+        payload: {
+          email: "not-an-email",
+          password: "short",
+          fullName: "A",
+        },
+      });
+
+      expect(badRegister.statusCode).toBe(400);
+      expect(badRegister.json().error.code).toBe("VALIDATION_ERROR");
+      expect(badRegister.json().error.details).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ path: "email" }),
+          expect.objectContaining({ path: "password" }),
+          expect.objectContaining({ path: "fullName" }),
+        ])
+      );
+
+      const badLogin = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: {
+          email: "bad",
+          password: "",
+        },
+      });
+
+      expect(badLogin.statusCode).toBe(400);
+      expect(badLogin.json().error.code).toBe("VALIDATION_ERROR");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("logs in with valid credentials and rejects invalid credentials or inactive accounts", async () => {
+    const { app, store } = await createAuthTestApp();
+    try {
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register",
+        payload: {
+          email: "cpa@pesarecon.test",
+          password: "ValidPassword!99",
+          fullName: "Samuel Kiprop",
+        },
+      });
+
+      const wrongPassword = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: {
+          email: "cpa@pesarecon.test",
+          password: "WrongPassword!99",
+        },
+      });
+      expect(wrongPassword.statusCode).toBe(401);
+      expect(wrongPassword.json().error.code).toBe("UNAUTHORIZED");
+      expect(wrongPassword.headers["set-cookie"]).toBeUndefined();
+
+      const unknownEmail = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: {
+          email: "nobody@pesarecon.test",
+          password: "ValidPassword!99",
+        },
+      });
+      expect(unknownEmail.statusCode).toBe(401);
+      expect(unknownEmail.json().error.code).toBe("UNAUTHORIZED");
+
+      const validLogin = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: {
+          email: "CPA@pesarecon.test",
+          password: "ValidPassword!99",
+        },
+      });
+      expect(validLogin.statusCode).toBe(200);
+      expect(validLogin.json().data.user.email).toBe("cpa@pesarecon.test");
+      expect(validLogin.headers["set-cookie"]).toBeDefined();
+
+      // Inactive account must be rejected.
+      store.users[0]!.isActive = false;
+      const inactiveLogin = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: {
+          email: "cpa@pesarecon.test",
+          password: "ValidPassword!99",
+        },
+      });
+      expect(inactiveLogin.statusCode).toBe(401);
+      expect(inactiveLogin.json().error.code).toBe("UNAUTHORIZED");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("returns current user on GET /me and populates request.auth on protected routes", async () => {
+    const { app, store } = await createAuthTestApp();
+    try {
+      const reg = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register",
+        payload: {
+          email: "me@pesarecon.test",
+          password: "ValidPassword!99",
+          fullName: "Grace Muthoni",
+        },
+      });
+      const { cookiePair } = extractSessionCookiePair(reg.headers["set-cookie"]);
+
+      const me = await app.inject({
+        method: "GET",
+        url: "/api/v1/auth/me",
+        headers: { cookie: cookiePair },
+      });
+      expect(me.statusCode).toBe(200);
+      expect(me.json()).toEqual({
+        data: {
+          user: {
+            id: store.users[0]!.id,
+            email: "me@pesarecon.test",
+            fullName: "Grace Muthoni",
+            isActive: true,
+            createdAt: store.users[0]!.createdAt.toISOString(),
+          },
+        },
+      });
+
+      const protectedRes = await app.inject({
+        method: "GET",
+        url: "/api/v1/protected-sample",
+        headers: { cookie: cookiePair },
+      });
+      expect(protectedRes.statusCode).toBe(200);
+      expect(protectedRes.json()).toEqual({
+        data: {
+          auth: {
+            userId: store.users[0]!.id,
+            sessionId: store.sessions[0]!.id,
+          },
+        },
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("rejects unauthenticated requests and expired sessions", async () => {
+    const { app, advanceTimeMs } = await createAuthTestApp({
+      sessionTtlMs: 60_000, // 1 minute
+    });
+    try {
+      const noCookie = await app.inject({
+        method: "GET",
+        url: "/api/v1/auth/me",
+      });
+      expect(noCookie.statusCode).toBe(401);
+      expect(noCookie.json().error.code).toBe("UNAUTHORIZED");
+
+      const bogusCookie = await app.inject({
+        method: "GET",
+        url: "/api/v1/protected-sample",
+        headers: { cookie: `${SESSION_COOKIE_NAME}=forged-token-value` },
+      });
+      expect(bogusCookie.statusCode).toBe(401);
+      expect(bogusCookie.json().error.code).toBe("UNAUTHORIZED");
+
+      const reg = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register",
+        payload: {
+          email: "expiry@pesarecon.test",
+          password: "ValidPassword!99",
+          fullName: "Expiry Test",
+        },
+      });
+      const { cookiePair } = extractSessionCookiePair(reg.headers["set-cookie"]);
+
+      const beforeExpiry = await app.inject({
+        method: "GET",
+        url: "/api/v1/auth/me",
+        headers: { cookie: cookiePair },
+      });
+      expect(beforeExpiry.statusCode).toBe(200);
+
+      advanceTimeMs(60_001);
+
+      const afterExpiry = await app.inject({
+        method: "GET",
+        url: "/api/v1/auth/me",
+        headers: { cookie: cookiePair },
+      });
+      expect(afterExpiry.statusCode).toBe(401);
+      expect(afterExpiry.json().error.code).toBe("UNAUTHORIZED");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("revokes sessions and clears cookie on logout", async () => {
+    const { app, store } = await createAuthTestApp();
+    try {
+      const reg = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register",
+        payload: {
+          email: "logout@pesarecon.test",
+          password: "ValidPassword!99",
+          fullName: "Logout Test",
+        },
+      });
+      const { cookiePair } = extractSessionCookiePair(reg.headers["set-cookie"]);
+
+      const unauthLogout = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/logout",
+      });
+      expect(unauthLogout.statusCode).toBe(401);
+
+      const logout = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/logout",
+        headers: { cookie: cookiePair },
+      });
+      expect(logout.statusCode).toBe(200);
+      expect(logout.json()).toEqual({ data: { loggedOut: true } });
+
+      const clearCookieHeader = String(logout.headers["set-cookie"]);
+      expect(clearCookieHeader).toContain(`${SESSION_COOKIE_NAME}=;`);
+      expect(clearCookieHeader).toContain("Max-Age=0");
+      expect(clearCookieHeader).toContain("HttpOnly");
+      expect(store.sessions[0]?.revokedAt).not.toBeNull();
+
+      // Reusing the revoked session cookie fails.
+      const afterLogoutMe = await app.inject({
+        method: "GET",
+        url: "/api/v1/auth/me",
+        headers: { cookie: cookiePair },
+      });
+      expect(afterLogoutMe.statusCode).toBe(401);
+      expect(afterLogoutMe.json().error.code).toBe("UNAUTHORIZED");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("marks cookies as Secure in production", async () => {
+    const prodEnv = loadEnv({
+      NODE_ENV: "production",
+      DATABASE_URL: "postgresql://pesarecon:pesarecon@localhost:5432/pesarecon",
+      LOG_LEVEL: "silent",
+    });
+
+    const { app } = await createAuthTestApp({ env: prodEnv });
+    try {
+      const reg = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register",
+        payload: {
+          email: "prod@pesarecon.test",
+          password: "ValidPassword!99",
+          fullName: "Prod Cookie",
+        },
+      });
+      expect(reg.statusCode).toBe(201);
+      expect(String(reg.headers["set-cookie"])).toContain("; Secure");
+
+      const { cookiePair } = extractSessionCookiePair(reg.headers["set-cookie"]);
+      const logout = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/logout",
+        headers: { cookie: cookiePair },
+      });
+      expect(logout.statusCode).toBe(200);
+      expect(String(logout.headers["set-cookie"])).toContain("; Secure");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("returns 503 when default authenticate preHandler runs without database", async () => {
+    const app = await buildApp({ env: testEnv, database: null, logger: false });
+    app.get("/api/v1/needs-db", { preHandler: [authenticate] }, async () => ({
+      data: { ok: true },
+    }));
+
+    try {
+      const res = await app.inject({
+        method: "GET",
+        url: "/api/v1/needs-db",
+        headers: { cookie: `${SESSION_COOKIE_NAME}=some-token` },
+      });
+      expect(res.statusCode).toBe(503);
+      expect(res.json().error.code).toBe("SERVICE_UNAVAILABLE");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("maps PostgreSQL unique violation (23505) to ConflictError in Postgres repository", async () => {
+    const fakeSql = (async () => {
+      const pgError = new Error("duplicate key value violates unique constraint");
+      (pgError as Error & { code?: string }).code = "23505";
+      throw pgError;
+    }) as unknown as DatabaseClient["sql"];
+
+    const repo = createPostgresAuthRepository({
+      db: {} as DatabaseClient["db"],
+      sql: fakeSql,
+      checkHealth: async () => ({ ok: true, latencyMs: 1 }),
+      close: async () => {},
+    });
+
+    await expect(
+      repo.createUser({
+        email: "race@pesarecon.test",
+        passwordHash: "scrypt$...",
+        fullName: "Race Condition",
+      })
+    ).rejects.toBeInstanceOf(ConflictError);
+  });
+});

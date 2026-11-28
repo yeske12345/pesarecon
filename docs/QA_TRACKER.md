@@ -52,6 +52,8 @@ A feature is not complete simply because it appears to work in the browser.
 | Milestone | Description | Initial status |
 |---|---|---|
 | M0 | Repository and development environment | NOT STARTED |
+| M0.4 | Frontend testing infrastructure | PASSED |
+| M0.5 | Backend foundation integration | PASSED |
 | M1 | Shared foundation and database | NOT STARTED |
 | M2 | Authentication and workspace management | NOT STARTED |
 | M3 | Businesses and payment accounts | NOT STARTED |
@@ -100,6 +102,49 @@ A feature is not complete simply because it appears to work in the browser.
 - [ ] Another developer can follow the setup instructions.
 
 **Status:** NOT STARTED
+
+---
+
+## M0.4: Frontend Testing Infrastructure
+
+**Goal:** Add feature-oriented frontend tests and include them in workspace
+verification.
+
+### Completed
+
+- [x] Configure Vitest with jsdom and React Testing Library.
+- [x] Add money-formatting, dashboard/demo disclosure, navigation, state-view,
+  business-form and accessibility tests.
+- [x] Include frontend tests in `pnpm -r test`.
+- [x] Verify frontend production build and typecheck.
+- [x] Run full workspace verification: 79 tests passed across 20 files,
+  including PostgreSQL integration tests against a temporary local database.
+- [x] Verify migration application, API liveness/readiness and frontend
+  rendering.
+
+**Status:** PASSED
+
+---
+
+## M0.5: Backend Foundation Integration
+
+**Goal:** Integrate the API and canonical backend packages without replacing
+the frontend foundation.
+
+### Completed
+
+- [x] Integrate `apps/api` and its health/readiness endpoints.
+- [x] Replace shared, database and reconciliation placeholders with backend
+  foundation packages and migrations.
+- [x] Align frontend preview contracts to backend enums and JSON-safe
+  integer-string money.
+- [x] Consolidate backend TypeScript options on the root configuration while
+  retaining NodeNext module resolution.
+- [x] Add root scripts and backend environment examples.
+- [x] Verify workspace builds, type checks, tests, Drizzle migrations and API
+  health/readiness.
+
+**Status:** PASSED
 
 ---
 
@@ -442,14 +487,15 @@ Do not silently change product scope or financial behaviour during implementatio
 | Database design | Drafted |
 | Test plan | Drafted |
 | QA tracker | Active |
-| Repository | Not started |
-| Application implementation | Not started |
-| Automated tests | Not started |
+| Repository | Workspace foundation integrated; verification passed |
+| Application implementation | Frontend/API/database foundations only; product workflows remain |
+| Automated tests | Workspace suites pass; PostgreSQL integration verified |
 | Deployment | Not started |
 
-**Current milestone:** M0, pending planning completion.
+**Current milestone:** M0.4 and M0.5 integration verification passed.
 
-**Next action:** Complete README.md, review the planning documents together, then begin M0.
+**Next action:** Proceed to M1 shared foundation acceptance and continue
+implementing product workflows only after their milestone requirements are met.
 
 ---
 
