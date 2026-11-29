@@ -83,7 +83,7 @@ export function ReportsPage() {
           <p className="text-xs text-muted-foreground">{reports.find((report) => report.type === reportType)?.detail} Exports are limited to 50,000 rows. Use a narrower date range for larger datasets.</p>
           {invalidRange ? <p role="alert" className="text-sm text-destructive">The end date must be on or after the start date.</p> : null}
           {exportMutation.isError ? <p role="alert" className="text-sm text-destructive">{exportMutation.error.message}</p> : null}
-          {exportMutation.isSuccess ? <p role="status" className="text-sm text-emerald-700">Downloaded {exportMutation.data}.</p> : null}
+          {exportMutation.isSuccess ? <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">Downloaded {exportMutation.data}.</p> : null}
         </CardContent>
       </Card>
 
@@ -94,7 +94,7 @@ export function ReportsPage() {
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2">
           {reports.map((report) => (
-            <button key={report.type} type="button" onClick={() => { setReportType(report.type); exportMutation.reset(); }} className={`rounded-xl border p-4 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[#9dceb0] hover:bg-[#f6fbf7] ${reportType === report.type ? "border-[#00A859]/55 bg-[#eaf7ef] shadow-[inset_0_0_0_1px_rgba(0,168,89,0.10)]" : "border-border/80 bg-white"}`} aria-pressed={reportType === report.type}>
+            <button key={report.type} type="button" onClick={() => { setReportType(report.type); exportMutation.reset(); }} className={`rounded-xl border p-4 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[#9dceb0] dark:hover:border-[#456b53] hover:bg-accent/60 ${reportType === report.type ? "border-[#00A859]/55 bg-accent/70 shadow-[inset_0_0_0_1px_rgba(0,168,89,0.10)]" : "border-border/80 bg-card"}`} aria-pressed={reportType === report.type}>
               <span className="text-sm font-semibold text-foreground">{report.name}</span>
               <span className="mt-1 block text-xs text-muted-foreground">{report.detail}</span>
             </button>

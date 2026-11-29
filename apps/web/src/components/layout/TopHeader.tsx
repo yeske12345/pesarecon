@@ -1,4 +1,4 @@
-import { Building2, LogOut, Menu } from "lucide-react";
+import { Building2, LogOut, Menu, Moon, Sun } from "lucide-react";
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +12,7 @@ import {
 import { useBusinessContext } from "@/hooks/use-business-context";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-context";
+import { useTheme } from "@/contexts/theme-context";
 
 interface TopHeaderProps {
   onOpenMobileMenu: () => void;
@@ -27,6 +28,7 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
     isUnavailable: businessesUnavailable,
   } = useBusinessContext();
   const { logout, user } = useAuth();
+  const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const [isSigningOut, setIsSigningOut] = React.useState(false);
 
@@ -41,8 +43,8 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-[76px] shrink-0 items-center justify-between gap-4 border-b border-border/80 bg-white/95 px-4 shadow-[0_2px_12px_rgba(23,40,32,0.035)] backdrop-blur-md sm:px-6 xl:px-8">
-      <div className="flex min-w-0 items-center gap-3">
+    <header className="topbar-pattern sticky top-0 z-30 isolate flex h-[76px] shrink-0 items-center justify-between gap-4 border-b border-border/80 bg-background/95 px-4 shadow-[0_2px_12px_rgba(23,40,32,0.035)] backdrop-blur-md sm:px-6 xl:px-8">
+      <div className="relative z-10 flex min-w-0 items-center gap-3">
         <button
           type="button"
           onClick={onOpenMobileMenu}
@@ -57,7 +59,7 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
             <Building2 className="h-4 w-4" aria-hidden="true" />
           </div>
           <div className="flex flex-col">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#008F4C]">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.15em] text-[#008F4C] dark:text-[#75d99d]">
               Active Client Business
             </span>
             <Select
@@ -102,7 +104,10 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5 sm:gap-3">
+      <div className="relative z-10 flex items-center gap-2.5 sm:gap-3">
+        <Button type="button" size="icon" variant="ghost" aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} className="h-9 w-9 rounded-full border border-border/80 bg-card/70 shadow-sm transition-colors hover:bg-accent">
+          {theme === "dark" ? <Sun className="h-[17px] w-[17px] text-white" aria-hidden="true" /> : <Moon className="h-[17px] w-[17px] text-[#172820]" aria-hidden="true" />}
+        </Button>
         <div className="hidden text-right md:block">
           <p className="text-xs font-semibold text-foreground">{selectedBusiness.currency} Ledger</p>
           <p className="flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground"><span className="h-1.5 w-1.5 rounded-full bg-[#00A859]" />{selectedBusiness.id === "none" ? "No business selected" : "Workspace active"}</p>

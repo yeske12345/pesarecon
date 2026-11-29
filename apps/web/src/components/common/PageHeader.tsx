@@ -25,7 +25,7 @@ export function PageHeader({
     >
       <div className="min-w-0 space-y-1">
         <div className="mb-1 flex flex-wrap items-center gap-2.5">
-          <h1 className="text-[25px] font-semibold leading-tight tracking-[-0.035em] text-[#172820] sm:text-[28px]">
+          <h1 className="text-[25px] font-semibold leading-tight tracking-[-0.035em] text-foreground sm:text-[28px]">
             {title}
           </h1>
           {badge}

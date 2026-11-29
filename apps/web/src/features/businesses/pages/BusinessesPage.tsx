@@ -115,14 +115,14 @@ export function BusinessesPage() {
     <div className="space-y-6">
       <PageHeader title="Client Businesses" description="Manage client businesses and their M-Pesa payment accounts." badge={<Badge variant="success">Live workspace data</Badge>} actions={isWorkspaceOwner ? <AddBusinessDialog onCreate={createBusiness} /> : undefined} />
 
-      <section className="relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-[#d6e7dc] bg-[linear-gradient(110deg,#ffffff_0%,#f4faf6_100%)] p-5 shadow-[0_3px_12px_rgba(23,40,32,0.035)] sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <section className="relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-[#d6e7dc] bg-[linear-gradient(110deg,#ffffff_0%,#f4faf6_100%)] dark:border-[#34473c] dark:bg-[linear-gradient(110deg,#1a2420_0%,#202d27_100%)] p-5 shadow-[0_3px_12px_rgba(23,40,32,0.035)] sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <span className="absolute bottom-0 left-0 top-0 w-[3px] bg-[#00A859]" aria-hidden="true" />
         <div className="space-y-1">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#008F4C]">Your client portfolio</p>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#008F4C] dark:text-[#75d99d]">Your client portfolio</p>
           <h2 className="text-base font-semibold tracking-tight text-foreground">Every client, with its own financial workspace.</h2>
           <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">Keep payment accounts and financial records organised separately for each business.</p>
         </div>
-        <div className="flex shrink-0 items-center gap-3 rounded-lg border border-border/70 bg-white px-4 py-3">
+        <div className="flex shrink-0 items-center gap-3 rounded-lg border border-border/70 bg-card px-4 py-3">
           <span className="font-financial text-2xl font-semibold tracking-tight text-foreground">{businesses.length}</span>
           <span className="max-w-[90px] text-[11px] leading-snug text-muted-foreground">{businesses.length === 1 ? "active client business" : "active client businesses"}</span>
         </div>
@@ -136,12 +136,12 @@ export function BusinessesPage() {
             const isCurrent = business.id === selectedBusinessId;
             const canManage = business.accessRole === "WORKSPACE_OWNER" || business.accessRole === "BUSINESS_ADMIN";
             return (
-              <Card key={business.id} className={isCurrent ? "overflow-hidden border-[#00A859]/45 shadow-[0_4px_18px_rgba(0,168,89,0.10)]" : "overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"}>
-                <div className={isCurrent ? "h-1 bg-[#00A859]" : "h-1 bg-slate-100"} aria-hidden="true" />
+              <Card key={business.id} className={isCurrent ? "overflow-hidden border-[#00A859]/45 shadow-[0_4px_18px_rgba(0,168,89,0.10)]" : "overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 dark:hover:border-[#456b53] hover:shadow-md"}>
+                <div className={isCurrent ? "h-1 bg-[#00A859]" : "h-1 bg-muted"} aria-hidden="true" />
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-start gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#00A859]/10 text-[#008F4C]">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#00A859]/10 text-[#008F4C] dark:text-[#75d99d]">
                         <Building2 className="h-[18px] w-[18px]" aria-hidden="true" />
                       </div>
                       <div className="min-w-0 space-y-1">

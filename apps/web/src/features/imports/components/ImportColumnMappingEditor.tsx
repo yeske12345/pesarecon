@@ -69,7 +69,7 @@ export function ImportColumnMappingEditor({ batchId, headers, initialMapping, pe
       <div className="grid gap-3 sm:grid-cols-2">{fields.map(({ key, label }) => <div key={key} className="space-y-1.5"><Label htmlFor={`${batchId}-${key}`}>{label}</Label><Select value={mapping[key] === undefined || mapping[key] === null ? "none" : String(mapping[key])} onValueChange={(value) => update(key, value)}><SelectTrigger id={`${batchId}-${key}`}><SelectValue placeholder="Not mapped" /></SelectTrigger><SelectContent><SelectItem value="none">Not mapped</SelectItem>{headers.map((header, index) => <SelectItem key={`${index}-${header}`} value={String(index)}>{index + 1}. {header || `Column ${index + 1}`}</SelectItem>)}</SelectContent></Select></div>)}</div>
       <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Map either Amount + Direction, or Paid In / Withdrawn columns. Receipt code is strongly recommended.</p><Button onClick={() => void validate()} disabled={pending}><WandSparkles className="h-4 w-4" />{pending ? "Validating..." : "Validate Rows"}</Button></div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      {notice && <p role="status" className="flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 className="h-4 w-4" />{notice}</p>}
+      {notice && <p role="status" className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="h-4 w-4" />{notice}</p>}
     </CardContent>
   </Card>;
 }
