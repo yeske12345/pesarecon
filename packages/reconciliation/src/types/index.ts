@@ -4,7 +4,7 @@ export type MinorUnits = bigint;
 export type TransactionType = "PAYMENT" | "REVERSAL" | "REFUND" | "OTHER";
 export type TransactionDirection = "CREDIT" | "DEBIT";
 export type InvoiceStatus = "OPEN" | "PARTIALLY_PAID" | "PAID" | "VOID";
-export type MatchRule = "EXACT_RECEIPT_CODE" | "EXACT_REFERENCE" | "COMBINED_EVIDENCE";
+export type MatchRule = "EXACT_RECEIPT_CODE" | "EXACT_REFERENCE" | "COMBINED_EVIDENCE" | "PROBABILISTIC_EVIDENCE" | "SPLIT_PAYMENT_GROUP" | "MULTI_INVOICE_GROUP";
 export type MatchConfidence = "HIGH" | "MEDIUM" | "LOW";
 export type MatchProposalStatus = "AUTOMATICALLY_ACCEPTED" | "SUGGESTED";
 export type ReconciliationOutcome = "MATCHED" | "SUGGESTED" | "AMBIGUOUS" | "UNMATCHED" | "INSUFFICIENT_DATA" | "EXCLUDED";
@@ -49,11 +49,20 @@ export interface ReconciliationPeriod {
   readonly endDate: string;
 }
 
+export interface HistoricalPayerEvidence {
+  readonly payerPhone: string;
+  readonly customerPhone: string;
+  readonly businessId: string;
+  readonly successfulPayments: number;
+}
+
 export interface ReconciliationInput {
   readonly businessId: string;
   readonly transactions: readonly ReconciliationTransaction[];
   readonly invoices: readonly ReconciliationInvoice[];
   readonly period?: ReconciliationPeriod;
+  /** Optional, business-scoped history from previously approved allocations. */
+  readonly historicalPayerEvidence?: readonly HistoricalPayerEvidence[];
 }
 
 export interface MatchExplanation {
@@ -107,6 +116,7 @@ export interface ReconciliationSummary {
 }
 
 export interface ReconciliationResult {
+  readonly anomalies: readonly { transactionId: string; code: "POSSIBLE_DUPLICATE" | "UNUSUAL_AMOUNT" | "PAYER_CHANGED"; severity: "LOW" | "MEDIUM" | "HIGH"; explanation: string }[];
   readonly businessId: string;
   readonly proposals: readonly MatchProposal[];
   readonly transactionOutcomes: readonly TransactionOutcome[];

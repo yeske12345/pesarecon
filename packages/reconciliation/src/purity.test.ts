@@ -45,6 +45,6 @@ describe("reconciliation package purity", () => {
   it("exports the deterministic matching engine while keeping allocation logic deferred", async () => {
     const reconciliation = await import("./index.js");
     expect(typeof reconciliation.reconcileTransactions).toBe("function");
-    expect(reconciliation.ALLOCATION_MODULE_STATUS).toBe("not_implemented");
+    expect(reconciliation.ALLOCATION_MODULE_STATUS).toBe("implemented");
   });
 });

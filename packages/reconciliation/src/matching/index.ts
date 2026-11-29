@@ -1,4 +1,6 @@
 import { findCombinedEvidenceCandidates, findPreIssuePhoneAndAmountCandidates } from "../candidates/index.js";
+import { detectTransactionAnomalies, maximumWeightBipartiteMatching, scoreMatchCandidate } from "../algorithms/index.js";
+import { findMultiInvoicePaymentGroup, findSplitPaymentGroup } from "../allocation/index.js";
 import { assertValidInput, compareInvoices, compareTransactions, isDateInPeriod, isEligibleInvoice, isEligiblePayment, normalizeName, normalizePhone, normalizeReference, transactionDateOf } from "../rules/index.js";
 import type { MatchConfidence, MatchExplanation, MatchProposal, MatchProposalStatus, MatchRule, ReconciliationInput, ReconciliationInvoice, ReconciliationResult, ReconciliationTransaction, TransactionOutcome, UnmatchedTransaction } from "../types/index.js";
 
@@ -43,6 +45,8 @@ function exactProposal(transaction: ReconciliationTransaction, candidate: ExactC
     },
   });
 }
+
+function txMin(a: bigint, b: bigint): bigint { return a < b ? a : b; }
 
 function overpaymentReason(value: MatchProposal): boolean {
   return value.explanation.evidence.overpayment === true;
@@ -160,6 +164,122 @@ export function reconcileTransactions(input: ReconciliationInput): Reconciliatio
     }
   }
 
+  // Grouped settlement pass: bounded subset-sum for several payments settling one invoice,
+  // and one payment settling several invoices. Every leg must independently have identity
+  // evidence; these remain grouped review suggestions, never automatic allocations.
+  const history = input.historicalPayerEvidence ?? [];
+  const groupEligibleOutcomes = new Set(transactionOutcomes.filter(x => {
+    if (x.outcome === "UNMATCHED" || x.outcome === "INSUFFICIENT_DATA") return true;
+    if (x.outcome !== "AMBIGUOUS") return false;
+    const prior = proposals.filter(p => p.transactionId === x.transactionId);
+    return prior.length > 0 && prior.every(p => p.rule === "COMBINED_EVIDENCE");
+  }).map(x => x.transactionId));
+  const groupTransactions = transactions.filter(tx => groupEligibleOutcomes.has(tx.id));
+  const groupedTransactionIds = new Set<string>();
+  const groupedInvoiceIds = new Set<string>();
+
+  for (const inv of invoices) {
+    if (proposals.some(p => p.invoiceId === inv.id) || groupedInvoiceIds.has(inv.id)) continue;
+    const group = findSplitPaymentGroup(groupTransactions.filter(tx => !groupedTransactionIds.has(tx.id)), inv, history);
+    if (!group || group.transactionIds.length < 2) continue;
+    const groupId = `SPLIT:${inv.id}:${group.transactionIds.join(":")}`;
+    for (const transactionId of group.transactionIds) {
+      const tx = transactions.find(item => item.id === transactionId)!;
+      const candidate = scoreMatchCandidate(tx, inv, history)!;
+      const reasons = ["Several identity-supported payments add up exactly to this invoice's outstanding balance.", "Each payment is proposed as a separate allocation leg in the same review group.", "Approve the suggestions individually; no balances change until approval."];
+      proposals.push(proposal({
+        transaction: tx, invoice: inv, rule: "SPLIT_PAYMENT_GROUP", amountMinor: tx.availableMinor,
+        confidence: "MEDIUM", status: "SUGGESTED", reasons,
+        evidence: { groupId, groupType: "MULTIPLE_PAYMENTS_TO_ONE_INVOICE", groupTransactionIds: group.transactionIds.join(","), groupTotalMinor: group.totalMinor.toString(), candidateScore: candidate.score },
+      }));
+      groupedTransactionIds.add(transactionId);
+      const index = transactionOutcomes.findIndex(x => x.transactionId === transactionId);
+      if (index >= 0) transactionOutcomes[index] = outcome(transactionId, "SUGGESTED", "SPLIT_PAYMENT_GROUP", reasons[0]!, 1);
+    }
+    groupedInvoiceIds.add(inv.id);
+  }
+
+  for (const tx of groupTransactions) {
+    if (groupedTransactionIds.has(tx.id)) continue;
+    const availableInvoices = invoices.filter(inv => !groupedInvoiceIds.has(inv.id) && !proposals.some(p => p.invoiceId === inv.id));
+    const group = findMultiInvoicePaymentGroup(tx, availableInvoices, history);
+    if (!group || group.invoiceIds.length < 2) continue;
+    const groupId = `MULTI:${tx.id}:${group.invoiceIds.join(":")}`;
+    for (const invoiceId of group.invoiceIds) {
+      const inv = availableInvoices.find(item => item.id === invoiceId)!;
+      const candidate = scoreMatchCandidate(tx, inv, history)!;
+      const reasons = ["This payment exactly covers the combined outstanding balances of several identity-supported invoices.", "Each invoice is a separate allocation leg in the same review group.", "Approve the suggestions individually; no balances change until approval."];
+      proposals.push(proposal({
+        transaction: tx, invoice: inv, rule: "MULTI_INVOICE_GROUP", amountMinor: inv.outstandingMinor,
+        confidence: "MEDIUM", status: "SUGGESTED", reasons,
+        evidence: { groupId, groupType: "ONE_PAYMENT_TO_MULTIPLE_INVOICES", groupInvoiceIds: group.invoiceIds.join(","), groupTotalMinor: group.totalMinor.toString(), candidateScore: candidate.score },
+      }));
+      groupedInvoiceIds.add(invoiceId);
+    }
+    groupedTransactionIds.add(tx.id);
+    const index = transactionOutcomes.findIndex(x => x.transactionId === tx.id);
+    if (index >= 0) transactionOutcomes[index] = outcome(tx.id, "SUGGESTED", "MULTI_INVOICE_GROUP", "The payment covers a grouped set of invoices; review each proposed allocation leg.", group.invoiceIds.length);
+  }
+
+  // Probabilistic pass: score remaining candidates, then solve the competing one-to-one
+  // assignments globally instead of greedily matching each payment in isolation.
+  const unresolvedIds = new Set(transactionOutcomes.filter(x => {
+    if (x.outcome === "UNMATCHED" || x.outcome === "INSUFFICIENT_DATA") return true;
+    if (x.outcome !== "AMBIGUOUS") return false;
+    const prior = proposals.filter(p => p.transactionId === x.transactionId);
+    return prior.length > 0 && prior.every(p => p.rule === "COMBINED_EVIDENCE");
+  }).map(x => x.transactionId));
+  const reservedByInvoice = new Map<string, bigint>();
+  for (const p of proposals) {
+    const status = transactionOutcomes.find(x => x.transactionId === p.transactionId);
+    if (status?.outcome === "SUGGESTED" && p.explanation.evidence.overpayment !== true) {
+      reservedByInvoice.set(p.invoiceId, (reservedByInvoice.get(p.invoiceId) ?? 0n) + p.proposedAmountMinor);
+    }
+  }
+  const advancedEdges: Array<{ transactionId: string; invoiceId: string; weight: number; candidate: NonNullable<ReturnType<typeof scoreMatchCandidate>> }> = [];
+  for (const tx of transactions) {
+    if (!unresolvedIds.has(tx.id) || tx.reviewRequiredReason || !isEligiblePayment(tx) || !isDateInPeriod(transactionDateOf(tx), input.period)) continue;
+    for (const inv of invoices) {
+      const alreadyReserved = reservedByInvoice.get(inv.id) ?? 0n;
+      const availableOutstanding = inv.outstandingMinor - alreadyReserved;
+      if (availableOutstanding <= 0n || inv.outstandingMinor <= 0n) continue;
+      const candidate = scoreMatchCandidate(tx, { ...inv, outstandingMinor: availableOutstanding }, history);
+      if (!candidate || candidate.score < 0.65) continue;
+      advancedEdges.push({ transactionId: tx.id, invoiceId: inv.id, weight: candidate.score, candidate });
+    }
+  }
+  const assignments = maximumWeightBipartiteMatching(advancedEdges);
+  for (const edge of assignments) {
+    const candidate = edge.candidate;
+    // Replace deterministic multi-candidate suggestions with the globally optimal
+    // one-to-one result. Exact-reference ambiguities are never overridden.
+    for (let i = proposals.length - 1; i >= 0; i--) {
+      if (proposals[i]?.transactionId === candidate.transaction.id && proposals[i]?.rule === "COMBINED_EVIDENCE") proposals.splice(i, 1);
+    }
+    const amount = txMin(candidate.transaction.availableMinor, candidate.invoice.outstandingMinor);
+    const reasons = [
+      "Probabilistic evidence scoring ranked this invoice as the best global one-to-one assignment.",
+      `Reference similarity: ${candidate.features.referenceSimilarity.toFixed(2)}; name similarity: ${candidate.features.nameSimilarity.toFixed(2)}.`,
+      `Phone agreement: ${candidate.features.phoneAgreement}; amount similarity: ${candidate.features.amountSimilarity.toFixed(2)}.`,
+      candidate.features.historicalPayerAgreement ? "A previously approved payer-to-customer relationship supports this candidate." : "No historical payer relationship was supplied for this candidate.",
+      "This is a review suggestion, not an allocation. Confirm it before posting.",
+    ];
+    proposals.push(proposal({
+      transaction: candidate.transaction, invoice: candidate.invoice, rule: "PROBABILISTIC_EVIDENCE",
+      amountMinor: amount, confidence: candidate.confidence, status: "SUGGESTED", reasons,
+      evidence: {
+        score: candidate.score, logLikelihoodRatio: candidate.logLikelihoodRatio,
+        referenceSimilarity: candidate.features.referenceSimilarity, phoneAgreement: candidate.features.phoneAgreement,
+        nameSimilarity: candidate.features.nameSimilarity, amountSimilarity: candidate.features.amountSimilarity,
+        daysFromIssue: candidate.features.daysFromIssue, daysFromDue: candidate.features.daysFromDue,
+        historicalPayerAgreement: candidate.features.historicalPayerAgreement,
+        assignment: "MAXIMUM_WEIGHT_BIPARTITE",
+      },
+    }));
+    const index = transactionOutcomes.findIndex(x => x.transactionId === candidate.transaction.id);
+    if (index >= 0) transactionOutcomes[index] = outcome(candidate.transaction.id, "SUGGESTED", "PROBABILISTIC_EVIDENCE", reasons[0]!, 1);
+  }
+
   const unmatchedTransactions: UnmatchedTransaction[] = transactionOutcomes.flatMap((item) => item.outcome === "UNMATCHED" || item.outcome === "INSUFFICIENT_DATA"
     ? [{ transactionId: item.transactionId, outcome: item.outcome, reasonCode: item.reasonCode, reason: item.reason }]
     : []);
@@ -174,6 +294,7 @@ export function reconcileTransactions(input: ReconciliationInput): Reconciliatio
 
   return {
     businessId: input.businessId,
+    anomalies: detectTransactionAnomalies(transactions),
     proposals,
     transactionOutcomes,
     unmatchedTransactions,

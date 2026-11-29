@@ -5,6 +5,7 @@ import type { MatchProposal as DomainMatchProposal, ReconciliationInput, Reconci
 export interface ReconciliationDataset {
   transactions: ReconciliationTransaction[];
   invoices: ReconciliationInvoice[];
+  historicalPayerEvidence?: Array<{ payerPhone: string; customerPhone: string; businessId: string; successfulPayments: number }>;
 }
 
 export interface ReconciliationRunSummary {
@@ -246,7 +247,26 @@ export function createPostgresReconciliationRepository(database: DatabaseClient)
         ORDER BY i.issue_date, i.invoice_number, i.id
       `;
 
+      const historicalPayerEvidence = await sql<Array<{ payerPhone: string; customerPhone: string; businessId: string; successfulPayments: number }>>`
+        SELECT t.payer_phone AS "payerPhone", COALESCE(c.phone, i.customer_phone) AS "customerPhone",
+          a.business_id AS "businessId", COUNT(DISTINCT t.id)::int AS "successfulPayments"
+        FROM allocations a
+        INNER JOIN transactions t ON t.business_id = a.business_id AND t.id = a.transaction_id
+        INNER JOIN invoices i ON i.business_id = a.business_id AND i.id = a.invoice_id
+        LEFT JOIN customers c ON c.business_id = i.business_id AND c.id = i.customer_id
+        LEFT JOIN LATERAL (
+          SELECT COALESCE(SUM(ar.amount_minor), 0)::bigint AS reversed_minor
+          FROM allocation_reversals ar WHERE ar.business_id = a.business_id AND ar.allocation_id = a.id
+        ) reversed ON true
+        WHERE a.business_id = ${input.businessId}
+          AND NULLIF(BTRIM(t.payer_phone), '') IS NOT NULL
+          AND NULLIF(BTRIM(COALESCE(c.phone, i.customer_phone)), '') IS NOT NULL
+          AND a.amount_minor > COALESCE(reversed.reversed_minor, 0)
+        GROUP BY t.payer_phone, COALESCE(c.phone, i.customer_phone), a.business_id
+      `;
+
       return {
+        historicalPayerEvidence,
         transactions: transactionRows.map((row) => ({
           ...row, amountMinor: BigInt(row.amountMinor), availableMinor: BigInt(row.availableMinor),
           transactionAt: iso(row.transactionAt),
@@ -279,7 +299,7 @@ export function createPostgresReconciliationRepository(database: DatabaseClient)
             business_id, initiated_by, status, idempotency_key, rules_version, period_start, period_end,
             transaction_count, invoice_count, matched_count, suggested_count, unmatched_count, started_at, completed_at
           ) VALUES (
-            ${input.businessId}, ${input.userId}, 'COMPLETED', ${input.idempotencyKey}, 'v1',
+            ${input.businessId}, ${input.userId}, 'COMPLETED', ${input.idempotencyKey}, 'v2',
             ${input.period?.startDate ?? null}, ${input.period?.endDate ?? null},
             ${input.result.summary.transactionCount}, ${input.result.summary.invoiceCount}, ${input.result.summary.matchedCount},
             ${input.result.summary.suggestedCount}, ${input.result.summary.unmatchedCount}, ${startedAt}, ${startedAt}
@@ -414,10 +434,27 @@ export function createPostgresReconciliationRepository(database: DatabaseClient)
           }
         }
 
+        const anomalyGroups = new Map<string, { transactionId: string; exceptionType: string; severity: string; descriptions: string[] }>();
+        const severityRank: Record<string, number> = { LOW: 1, MEDIUM: 2, HIGH: 3 };
+        for (const anomaly of input.result.anomalies) {
+          const exceptionType = anomaly.code === "POSSIBLE_DUPLICATE" ? "POSSIBLE_DUPLICATE" : "DATA_ISSUE";
+          const key = `${anomaly.transactionId}:${exceptionType}`;
+          const group = anomalyGroups.get(key) ?? { transactionId: anomaly.transactionId, exceptionType, severity: "LOW", descriptions: [] };
+          if ((severityRank[anomaly.severity] ?? 0) > (severityRank[group.severity] ?? 0)) group.severity = anomaly.severity;
+          group.descriptions.push(anomaly.explanation);
+          anomalyGroups.set(key, group);
+        }
+        for (const anomaly of anomalyGroups.values()) {
+          await tx.unsafe(
+            "INSERT INTO exceptions (business_id,reconciliation_run_id,transaction_id,exception_type,status,priority,description) VALUES ($1,$2,$3,$4,'OPEN',$5,$6) ON CONFLICT (business_id,transaction_id,exception_type) WHERE transaction_id IS NOT NULL AND status IN ('OPEN','IN_REVIEW') DO UPDATE SET reconciliation_run_id=EXCLUDED.reconciliation_run_id,priority=EXCLUDED.priority,description=EXCLUDED.description",
+            [input.businessId,run.id,anomaly.transactionId,anomaly.exceptionType,anomaly.severity,anomaly.descriptions.join(" ")]
+          );
+        }
+
         await tx`
           INSERT INTO audit_events (business_id, actor_user_id, action, entity_type, entity_id, after_data)
           VALUES (${input.businessId}, ${input.userId}, 'RECONCILIATION_RUN_COMPLETED', 'RECONCILIATION_RUN', ${run.id},
-            ${JSON.stringify({ rulesVersion: "v1", transactionCount: input.result.summary.transactionCount, invoiceCount: input.result.summary.invoiceCount, matchedCount: input.result.summary.matchedCount, suggestedCount: input.result.summary.suggestedCount, unmatchedCount: input.result.summary.unmatchedCount })}::jsonb)
+            ${JSON.stringify({ rulesVersion: "v2", transactionCount: input.result.summary.transactionCount, invoiceCount: input.result.summary.invoiceCount, matchedCount: input.result.summary.matchedCount, suggestedCount: input.result.summary.suggestedCount, unmatchedCount: input.result.summary.unmatchedCount })}::jsonb)
         `;
         return readRunDetail(tx, input.businessId, run.id);
       });

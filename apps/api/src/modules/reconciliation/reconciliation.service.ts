@@ -40,6 +40,7 @@ export function createReconciliationService(repository: ReconciliationRepository
         businessId: input.businessId,
         transactions: dataset.transactions,
         invoices: dataset.invoices,
+        ...(dataset.historicalPayerEvidence ? { historicalPayerEvidence: dataset.historicalPayerEvidence } : {}),
         ...(input.period ? { period: input.period } : {}),
       });
 

@@ -101,6 +101,64 @@ describe("deterministic reconciliation engine", () => {
     expect(unmatched.transactionOutcomes[0]?.outcome).toBe("UNMATCHED");
   });
 
+
+  it("uses fuzzy identity scoring and global assignment when exact references and phone are absent", () => {
+    const result = reconcileTransactions({
+      businessId,
+      transactions: [transaction({ payerPhone: null, payerName: "Jon Kamau", receiptCode: null, accountReference: null })],
+      invoices: [invoice({ customerPhone: null, customerName: "John Kamau" })],
+    });
+    expect(result.proposals[0]).toMatchObject({ invoiceId: "invoice-1", rule: "PROBABILISTIC_EVIDENCE", status: "SUGGESTED" });
+    expect(result.proposals[0]?.explanation.evidence.assignment).toBe("MAXIMUM_WEIGHT_BIPARTITE");
+  });
+
+
+  it("uses global assignment to resolve competing fuzzy candidates across payments", () => {
+    const result = reconcileTransactions({
+      businessId,
+      transactions: [
+        transaction({ id: "tx-flexible", payerPhone: null, payerName: "Jon Kamau", availableMinor: 10_000n, amountMinor: 10_000n }),
+        transaction({ id: "tx-specific", payerPhone: "0711111111", payerName: "Jane Njeri", availableMinor: 10_000n, amountMinor: 10_000n }),
+      ],
+      invoices: [
+        invoice({ id: "invoice-john", invoiceNumber: "INV-J", paymentReference: null, customerName: "John Kamau", customerPhone: null }),
+        invoice({ id: "invoice-jane", invoiceNumber: "INV-N", paymentReference: null, customerName: "Jane Njeri", customerPhone: "0711111111" }),
+      ],
+    });
+    expect(result.proposals.map(p => [p.transactionId, p.invoiceId]).sort()).toEqual([
+      ["tx-flexible", "invoice-john"], ["tx-specific", "invoice-jane"],
+    ]);
+  });
+
+
+  it("proposes a grouped settlement when multiple identity-linked payments exactly cover one invoice", () => {
+    const result = reconcileTransactions({
+      businessId,
+      transactions: [
+        transaction({ id: "part-a", receiptCode: null, accountReference: null, amountMinor: 4_000n, availableMinor: 4_000n }),
+        transaction({ id: "part-b", receiptCode: null, accountReference: null, amountMinor: 6_000n, availableMinor: 6_000n, transactionDate: "2026-11-11" }),
+      ],
+      invoices: [invoice()],
+    });
+    expect(result.proposals).toHaveLength(2);
+    expect(result.proposals.every(p => p.rule === "SPLIT_PAYMENT_GROUP")).toBe(true);
+    expect(result.proposals.every(p => p.explanation.evidence.groupTotalMinor === "10000")).toBe(true);
+  });
+
+  it("proposes one payment split across multiple identity-linked invoices", () => {
+    const result = reconcileTransactions({
+      businessId,
+      transactions: [transaction({ receiptCode: null, accountReference: null })],
+      invoices: [
+        invoice({ id: "invoice-a", invoiceNumber: "INV-A", paymentReference: null, amountDueMinor: 4_000n, outstandingMinor: 4_000n }),
+        invoice({ id: "invoice-b", invoiceNumber: "INV-B", paymentReference: null, amountDueMinor: 6_000n, outstandingMinor: 6_000n }),
+      ],
+    });
+    expect(result.proposals).toHaveLength(2);
+    expect(result.proposals.every(p => p.rule === "MULTI_INVOICE_GROUP")).toBe(true);
+    expect(result.proposals.reduce((sum, p) => sum + p.proposedAmountMinor, 0n)).toBe(10_000n);
+  });
+
   it("does not match fully paid or void invoices", () => {
     const paid = invoice({ status: "PAID", outstandingMinor: 0n });
     const voided = invoice({ id: "invoice-2", invoiceNumber: "INV-002", paymentReference: "REF-002", status: "VOID", outstandingMinor: 10_000n });
