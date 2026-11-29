@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   BarChart3,
   Building2,
+  CreditCard,
   FileSpreadsheet,
   FileText,
   GitCompareArrows,
@@ -29,5 +30,6 @@ export const MAIN_NAVIGATION: NavItem[] = [
   { label: "Reconciliation", to: "/reconciliation", icon: GitCompareArrows, group: "workflow" },
   { label: "Exceptions", to: "/exceptions", icon: AlertTriangle, group: "workflow" },
   { label: "Reports", to: "/reports", icon: BarChart3, group: "workflow" },
+  { label: "Pricing", to: "/pricing", icon: CreditCard, group: "system" },
   { label: "Settings", to: "/settings", icon: Settings, group: "system" },
 ];

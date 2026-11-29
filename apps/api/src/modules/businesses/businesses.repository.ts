@@ -12,7 +12,7 @@ export function createPostgresBusinessesRepository(database: DatabaseClient): Bu
     async createForWorkspace(input) {
       return sql.begin(async (tx) => {
         const [membership] = await tx`SELECT role FROM workspace_memberships WHERE workspace_id = ${input.workspaceId} AND user_id = ${input.userId} LIMIT 1`;
-        if (!membership || membership.role !== "OWNER") return null;
+        if (!membership || !['OWNER', 'ADMIN'].includes(membership.role)) return null;
         const [row] = await tx<BusinessRecord[]>`
           INSERT INTO businesses (workspace_id, name, business_type, registration_number)
           VALUES (${input.workspaceId}, ${input.name}, ${input.businessType ?? null}, ${input.registrationNumber ?? null})
@@ -27,7 +27,7 @@ export function createPostgresBusinessesRepository(database: DatabaseClient): Bu
       try {
         return await sql.begin(async (tx) => {
           const [membership] = await tx`SELECT role FROM workspace_memberships WHERE workspace_id = ${input.workspaceId} AND user_id = ${input.userId} LIMIT 1`;
-          if (!membership || membership.role !== "OWNER") return null;
+          if (!membership || !['OWNER', 'ADMIN'].includes(membership.role)) return null;
           const [businessRow] = await tx<BusinessRecord[]>`
             INSERT INTO businesses (workspace_id, name, business_type, registration_number)
             VALUES (${input.workspaceId}, ${input.name}, ${input.businessType ?? null}, ${input.registrationNumber ?? null})
@@ -50,22 +50,22 @@ export function createPostgresBusinessesRepository(database: DatabaseClient): Bu
     },
     async listForWorkspace(workspaceId, userId) {
       const rows = await sql<BusinessRecord[]>`
-        SELECT b.id, b.workspace_id AS "workspaceId", b.name, b.business_type AS "businessType", b.registration_number AS "registrationNumber", b.currency, b.timezone, b.is_active AS "isActive", CASE WHEN wm.role = 'OWNER' THEN 'WORKSPACE_OWNER' ELSE COALESCE(bm.role, 'VIEWER') END AS role, b.created_at AS "createdAt", b.updated_at AS "updatedAt"
+        SELECT b.id, b.workspace_id AS "workspaceId", b.name, b.business_type AS "businessType", b.registration_number AS "registrationNumber", b.currency, b.timezone, b.is_active AS "isActive", CASE WHEN wm.role IN ('OWNER', 'ADMIN') THEN 'WORKSPACE_OWNER' ELSE COALESCE(bm.role, 'VIEWER') END AS role, b.created_at AS "createdAt", b.updated_at AS "updatedAt"
         FROM businesses b
         INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
         LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
-        WHERE b.workspace_id = ${workspaceId} AND (wm.role = 'OWNER' OR bm.user_id IS NOT NULL)
+        WHERE b.workspace_id = ${workspaceId} AND (wm.role IN ('OWNER', 'ADMIN') OR bm.user_id IS NOT NULL)
         ORDER BY b.created_at, b.id
       `;
       return rows.map(dates);
     },
     async findForUser(businessId, userId) {
       const [row] = await sql<BusinessRecord[]>`
-        SELECT b.id, b.workspace_id AS "workspaceId", b.name, b.business_type AS "businessType", b.registration_number AS "registrationNumber", b.currency, b.timezone, b.is_active AS "isActive", CASE WHEN wm.role = 'OWNER' THEN 'WORKSPACE_OWNER' ELSE COALESCE(bm.role, 'VIEWER') END AS role, b.created_at AS "createdAt", b.updated_at AS "updatedAt"
+        SELECT b.id, b.workspace_id AS "workspaceId", b.name, b.business_type AS "businessType", b.registration_number AS "registrationNumber", b.currency, b.timezone, b.is_active AS "isActive", CASE WHEN wm.role IN ('OWNER', 'ADMIN') THEN 'WORKSPACE_OWNER' ELSE COALESCE(bm.role, 'VIEWER') END AS role, b.created_at AS "createdAt", b.updated_at AS "updatedAt"
         FROM businesses b
         INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
         LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
-        WHERE b.id = ${businessId} AND (wm.role = 'OWNER' OR bm.user_id IS NOT NULL) LIMIT 1
+        WHERE b.id = ${businessId} AND (wm.role IN ('OWNER', 'ADMIN') OR bm.user_id IS NOT NULL) LIMIT 1
       `;
       return row ? dates(row) : null;
     },
@@ -78,7 +78,7 @@ export function createPostgresBusinessesRepository(database: DatabaseClient): Bu
           timezone = COALESCE(${changes.timezone ?? null}, b.timezone), updated_at = now()
         WHERE b.id = ${businessId} AND EXISTS (
           SELECT 1 FROM workspace_memberships wm LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = wm.user_id
-          WHERE wm.workspace_id = b.workspace_id AND wm.user_id = ${userId} AND (wm.role = 'OWNER' OR bm.role = 'BUSINESS_ADMIN')
+          WHERE wm.workspace_id = b.workspace_id AND wm.user_id = ${userId} AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role = 'BUSINESS_ADMIN')
         )
         RETURNING b.id, b.workspace_id AS "workspaceId", b.name, b.business_type AS "businessType", b.registration_number AS "registrationNumber", b.currency, b.timezone, b.is_active AS "isActive", b.created_at AS "createdAt", b.updated_at AS "updatedAt"
       `;
@@ -91,7 +91,7 @@ export function createPostgresBusinessesRepository(database: DatabaseClient): Bu
         UPDATE businesses b SET is_active = false, updated_at = now()
         WHERE b.id = ${businessId} AND b.is_active = true AND EXISTS (
           SELECT 1 FROM workspace_memberships wm LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = wm.user_id
-          WHERE wm.workspace_id = b.workspace_id AND wm.user_id = ${userId} AND (wm.role = 'OWNER' OR bm.role = 'BUSINESS_ADMIN')
+          WHERE wm.workspace_id = b.workspace_id AND wm.user_id = ${userId} AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role = 'BUSINESS_ADMIN')
         )
         RETURNING b.id, b.workspace_id AS "workspaceId", b.name, b.business_type AS "businessType", b.registration_number AS "registrationNumber", b.currency, b.timezone, b.is_active AS "isActive", b.created_at AS "createdAt", b.updated_at AS "updatedAt"
       `;
@@ -104,7 +104,7 @@ export function createPostgresBusinessesRepository(database: DatabaseClient): Bu
         UPDATE businesses b SET is_active = true, updated_at = now()
         WHERE b.id = ${businessId} AND b.is_active = false AND EXISTS (
           SELECT 1 FROM workspace_memberships wm LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = wm.user_id
-          WHERE wm.workspace_id = b.workspace_id AND wm.user_id = ${userId} AND (wm.role = 'OWNER' OR bm.role = 'BUSINESS_ADMIN')
+          WHERE wm.workspace_id = b.workspace_id AND wm.user_id = ${userId} AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role = 'BUSINESS_ADMIN')
         )
         RETURNING b.id, b.workspace_id AS "workspaceId", b.name, b.business_type AS "businessType", b.registration_number AS "registrationNumber", b.currency, b.timezone, b.is_active AS "isActive", b.created_at AS "createdAt", b.updated_at AS "updatedAt"
       `;
@@ -115,7 +115,7 @@ export function createPostgresBusinessesRepository(database: DatabaseClient): Bu
     async deleteEmptyForUser(businessId, userId) {
       return sql.begin(async (tx) => {
         const [business] = await tx.unsafe(
-          "SELECT b.id FROM businesses b WHERE b.id = $1 AND EXISTS (SELECT 1 FROM workspace_memberships wm LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = wm.user_id WHERE wm.workspace_id = b.workspace_id AND wm.user_id = $2 AND (wm.role = 'OWNER' OR bm.role = 'BUSINESS_ADMIN')) FOR UPDATE",
+          "SELECT b.id FROM businesses b WHERE b.id = $1 AND b.is_active = false AND EXISTS (SELECT 1 FROM workspace_memberships wm LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = wm.user_id WHERE wm.workspace_id = b.workspace_id AND wm.user_id = $2 AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role = 'BUSINESS_ADMIN')) FOR UPDATE",
           [businessId, userId]
         );
         if (!business) throw new NotFoundError("Business not found or you do not have permission to delete it.");
@@ -154,7 +154,7 @@ export function createPostgresBusinessesRepository(database: DatabaseClient): Bu
         SELECT true AS allowed FROM businesses b
         INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${actorUserId}
         LEFT JOIN business_memberships actor ON actor.business_id = b.id AND actor.user_id = ${actorUserId}
-        WHERE b.id = ${businessId} AND (wm.role = 'OWNER' OR actor.role = 'BUSINESS_ADMIN') LIMIT 1
+        WHERE b.id = ${businessId} AND (wm.role IN ('OWNER', 'ADMIN') OR actor.role = 'BUSINESS_ADMIN') LIMIT 1
       `;
       if (!access) return null;
       const rows = await sql<BusinessMemberRecord[]>`
@@ -171,14 +171,14 @@ export function createPostgresBusinessesRepository(database: DatabaseClient): Bu
         SELECT b.workspace_id AS "workspaceId" FROM businesses b
         INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${actorUserId}
         LEFT JOIN business_memberships actor ON actor.business_id = b.id AND actor.user_id = ${actorUserId}
-        WHERE b.id = ${businessId} AND (wm.role = 'OWNER' OR actor.role = 'BUSINESS_ADMIN') LIMIT 1
+        WHERE b.id = ${businessId} AND (wm.role IN ('OWNER', 'ADMIN') OR actor.role = 'BUSINESS_ADMIN') LIMIT 1
       `;
       if (!business) return null;
       return sql<BusinessWorkspaceMemberRecord[]>`
         SELECT u.id AS "userId", u.email, u.full_name AS "fullName", wm.role
         FROM workspace_memberships wm INNER JOIN users u ON u.id = wm.user_id
         WHERE wm.workspace_id = ${business.workspaceId}
-        ORDER BY CASE WHEN wm.role = 'OWNER' THEN 0 ELSE 1 END, u.full_name, u.id
+        ORDER BY CASE WHEN wm.role IN ('OWNER', 'ADMIN') THEN 0 ELSE 1 END, u.full_name, u.id
       `;
     },
     async removeMember(input) {
@@ -188,7 +188,7 @@ export function createPostgresBusinessesRepository(database: DatabaseClient): Bu
           FROM businesses b
           INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${input.actorUserId}
           LEFT JOIN business_memberships actor ON actor.business_id = b.id AND actor.user_id = ${input.actorUserId}
-          WHERE b.id = ${input.businessId} AND (wm.role = 'OWNER' OR actor.role = 'BUSINESS_ADMIN')
+          WHERE b.id = ${input.businessId} AND (wm.role IN ('OWNER', 'ADMIN') OR actor.role = 'BUSINESS_ADMIN')
           FOR UPDATE OF b
         `;
         if (!business) return false;
@@ -208,7 +208,7 @@ export function createPostgresBusinessesRepository(database: DatabaseClient): Bu
           FROM businesses b
           INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${input.actorUserId}
           LEFT JOIN business_memberships actor ON actor.business_id = b.id AND actor.user_id = ${input.actorUserId}
-          WHERE b.id = ${input.businessId} AND (wm.role = 'OWNER' OR actor.role = 'BUSINESS_ADMIN')
+          WHERE b.id = ${input.businessId} AND (wm.role IN ('OWNER', 'ADMIN') OR actor.role = 'BUSINESS_ADMIN')
           FOR UPDATE OF b
         `;
         if (!business) return false;

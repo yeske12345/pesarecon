@@ -17,6 +17,8 @@ export interface ReconciliationResult {
 }
 export interface ReconciliationRunDetail { run:ReconciliationRunSummary;proposals:ReconciliationProposal[];results:ReconciliationResult[]; }
 export interface ReconciliationPeriod { startDate:string;endDate:string; }
+export interface ReconciliationRunFilters { page:number;pageSize:number;startDate?:string;endDate?:string; }
+export interface ReconciliationRunPage { runs:ReconciliationRunSummary[];total:number; }
 
 function invalidateBusiness(client:ReturnType<typeof useQueryClient>,businessId:string,runId?:string){
   return Promise.all([
@@ -28,8 +30,11 @@ function invalidateBusiness(client:ReturnType<typeof useQueryClient>,businessId:
     client.invalidateQueries({queryKey:["invoices",businessId]}),
   ]);
 }
-export function useReconciliationRuns(businessId:string){
-  return useQuery({queryKey:["reconciliation-runs",businessId],queryFn:()=>apiRequest<{runs:ReconciliationRunSummary[]}>(`/businesses/${businessId}/reconciliation-runs`).then(result=>result.runs),enabled:Boolean(businessId),retry:false});
+export function useReconciliationRuns(businessId:string,filters:ReconciliationRunFilters){
+  const params=new URLSearchParams({page:String(filters.page),pageSize:String(filters.pageSize)});
+  if(filters.startDate)params.set("startDate",filters.startDate);
+  if(filters.endDate)params.set("endDate",filters.endDate);
+  return useQuery({queryKey:["reconciliation-runs",businessId,filters],queryFn:()=>apiRequest<ReconciliationRunPage>(`/businesses/${businessId}/reconciliation-runs?${params.toString()}`),enabled:Boolean(businessId),retry:false});
 }
 export function useReconciliationRun(businessId:string,runId:string){
   return useQuery({queryKey:["reconciliation-run",businessId,runId],queryFn:()=>apiRequest<ReconciliationRunDetail>(`/businesses/${businessId}/reconciliation-runs/${runId}`),enabled:Boolean(businessId&&runId),retry:false});

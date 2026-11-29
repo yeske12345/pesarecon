@@ -66,6 +66,10 @@ describeWithDatabase("business and payment-account PostgreSQL integration", () =
       await expect(repository.archiveForUser(secondBusiness.id, userIds[0]!)).resolves.toMatchObject({ name: "Updated Client", isActive: false });
       await expect(repository.archiveForUser(secondBusiness.id, userIds[0]!)).resolves.toBeNull();
       await expect(repository.restoreForUser(secondBusiness.id, userIds[0]!)).resolves.toMatchObject({ name: "Updated Client", isActive: true });
+      await expect(repository.deleteEmptyForUser(secondBusiness.id, userIds[0]!)).rejects.toThrow("Business not found");
+      await expect(repository.archiveForUser(secondBusiness.id, userIds[0]!)).resolves.toMatchObject({ isActive: false });
+      await expect(repository.deleteEmptyForUser(secondBusiness.id, userIds[0]!)).resolves.toBe(true);
+      expect(await repository.findForUser(secondBusiness.id, userIds[0]!)).toBeNull();
 
       await expect(repository.setMemberRole({ businessId: business.id, actorUserId: userIds[0]!, memberUserId: userIds[2]!, role: "VIEWER" })).resolves.toBe(true);
       expect(await repository.findForUser(business.id, userIds[2]!)).toMatchObject({ role: "VIEWER" });

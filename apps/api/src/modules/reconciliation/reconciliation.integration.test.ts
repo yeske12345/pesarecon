@@ -129,7 +129,13 @@ describeWithDatabase("reconciliation PostgreSQL integration", () => {
         repository.createRunWithResults({ businessId: business!.id, userId: userIds[0]!, idempotencyKey: concurrentKey, dataset: dataset!, result }),
       ]);
       expect(concurrent[0]?.run.id).toBe(concurrent[1]?.run.id);
-      await expect(repository.listRuns(business!.id, userIds[1]!)).resolves.toHaveLength(5);
+      await expect(repository.listRuns(business!.id, userIds[1]!, { page: 1, pageSize: 10 })).resolves.toMatchObject({ total: 5, runs: expect.arrayContaining([expect.objectContaining({ businessId: business!.id })]) });
+      const secondPage = await repository.listRuns(business!.id, userIds[1]!, { page: 2, pageSize: 2 });
+      expect(secondPage).toMatchObject({ total: 5 });
+      expect(secondPage?.runs).toHaveLength(2);
+      const todayInKenya = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      const dateFiltered = await repository.listRuns(business!.id, userIds[1]!, { page: 1, pageSize: 10, startDate: todayInKenya, endDate: todayInKenya });
+      expect(dateFiltered).toMatchObject({ total: 5 });
       await expect(repository.loadInput({ businessId: business!.id, userId: userIds[1]! })).resolves.toBeNull();
       await expect(repository.loadInput({ businessId: otherBusiness!.id, userId: userIds[2]! })).resolves.toBeNull();
       await expect(repository.findRun(otherBusiness!.id, created!.run.id, userIds[0]!)).resolves.toBeNull();

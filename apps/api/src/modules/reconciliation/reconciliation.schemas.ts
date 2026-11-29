@@ -14,3 +14,12 @@ export const reconciliationPeriodBody = z.object({
   }).optional(),
 }).strict();
 export const idempotencyKeyHeader = z.string().trim().min(8).max(100).regex(/^[\x21-\x7E]+$/, "Idempotency key must contain printable ASCII characters.");
+
+export const reconciliationRunListQuery = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(10),
+  startDate: dateOnly.optional(),
+  endDate: dateOnly.optional(),
+}).strict().refine((query) => !query.startDate || !query.endDate || query.startDate <= query.endDate, {
+  message: "Start date must be on or before end date.", path: ["endDate"],
+});

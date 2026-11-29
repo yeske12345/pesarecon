@@ -89,7 +89,8 @@ const routes: FastifyPluginAsync<BusinessesRoutesOptions> = async (app, options 
   app.delete("/businesses/:businessId", { preHandler: [authenticate] }, async (request) => {
     if (!request.auth) throw new UnauthorizedError();
     const { businessId } = parseParams(businessParams, request.params);
-    await getService().deleteEmptyForUser(businessId, request.auth.userId);
+    const deleted = await getService().deleteEmptyForUser(businessId, request.auth.userId);
+    if (!deleted) throw new NotFoundError("Archived business not found or you do not have permission to delete it.");
     return { data: { deleted: true } };
   });
 

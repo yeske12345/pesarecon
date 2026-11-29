@@ -134,34 +134,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Layered geometric top-bar artwork. The pseudo-element sits above the
-   translucent header surface and below the controls, so it remains visible
-   in both themes without competing with the workspace controls. */
-.topbar-pattern::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  opacity: 1;
-  background-image:
-    radial-gradient(circle at 86% 48%, transparent 0 34px, rgba(0, 120, 67, 0.13) 35px 36px, transparent 37px 57px, rgba(0, 120, 67, 0.10) 58px 59px, transparent 60px 82px, rgba(0, 120, 67, 0.075) 83px 84px, transparent 85px),
-    repeating-linear-gradient(132deg, transparent 0 13px, rgba(0, 120, 67, 0.055) 13px 14px, transparent 14px 27px),
-    radial-gradient(ellipse at 78% 50%, rgba(0, 168, 89, 0.095), transparent 48%),
-    linear-gradient(100deg, transparent 0%, rgba(0, 168, 89, 0.035) 58%, transparent 100%);
-  background-size: 360px 220px, 100% 100%, 100% 100%, 100% 100%;
-  background-position: right center, center, center, center;
-  background-repeat: no-repeat, repeat, no-repeat, no-repeat;
-}
-
-:root[data-theme="dark"] .topbar-pattern::before {
-  background-image:
-    radial-gradient(circle at 86% 48%, transparent 0 34px, rgba(126, 217, 164, 0.17) 35px 36px, transparent 37px 57px, rgba(126, 217, 164, 0.13) 58px 59px, transparent 60px 82px, rgba(126, 217, 164, 0.09) 83px 84px, transparent 85px),
-    repeating-linear-gradient(132deg, transparent 0 13px, rgba(126, 217, 164, 0.065) 13px 14px, transparent 14px 27px),
-    radial-gradient(ellipse at 78% 50%, rgba(0, 168, 89, 0.13), transparent 48%),
-    linear-gradient(100deg, transparent 0%, rgba(0, 168, 89, 0.055) 58%, transparent 100%);
-}
-
 /* Quiet, branded scrollbar treatment for dense financial workspaces. */
 * {
   scrollbar-color: #bdcec2 transparent;
@@ -170,4 +142,48 @@
 
 :root[data-theme="dark"] * {
   scrollbar-color: #52675a transparent;
+}
+
+/* Pricing cards use explicit surfaces so their tier colours remain visible
+   regardless of utility-class merging or theme tokens. */
+.pricing-card {
+  position: relative;
+  border-width: 2px;
+  border-style: solid;
+  border-radius: 1rem;
+  box-shadow: 0 12px 28px rgba(23, 40, 32, 0.09);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+.pricing-card--starter {
+  border-color: #8796a8;
+  background: #e5eaf0;
+}
+.pricing-card--professional {
+  border-color: #6398e2;
+  background: #dceaff;
+  box-shadow: 0 16px 34px rgba(48, 105, 190, 0.16);
+}
+.pricing-card--firm {
+  border-color: #a77acb;
+  background: #eee1f8;
+}
+:root[data-theme="dark"] .pricing-card--starter {
+  border-color: #64748b;
+  background: #263241;
+}
+:root[data-theme="dark"] .pricing-card--professional {
+  border-color: #477fc9;
+  background: #1d3452;
+}
+:root[data-theme="dark"] .pricing-card--firm {
+  border-color: #895bb2;
+  background: #382747;
+}
+.pricing-card .pricing-card-note {
+  background: rgba(255, 255, 255, 0.58);
+  border-color: rgba(55, 75, 95, 0.22);
+}
+:root[data-theme="dark"] .pricing-card .pricing-card-note {
+  background: rgba(8, 15, 12, 0.28);
+  border-color: rgba(220, 235, 225, 0.2);
 }

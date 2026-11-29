@@ -1,117 +1,69 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import * as React from "react";
-import { useForm } from "react-hook-form";
-import { z } from "zod";
-import { DemoNotice } from "@/components/common/DemoNotice";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Building2, UserRound } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
-import { DEMO_WORKSPACE } from "@/lib/demo-data";
-
-const workspaceSettingsSchema = z.object({
-  workspaceName: z
-    .string()
-    .trim()
-    .min(2, "Workspace name must be at least 2 characters.")
-    .max(100),
-  candidateTimeWindowHours: z.coerce
-    .number()
-    .int("Time window must be a whole number of hours.")
-    .min(1, "Minimum window is 1 hour.")
-    .max(720, "Maximum window is 720 hours (30 days)."),
-});
-
-type WorkspaceSettingsInput = z.output<typeof workspaceSettingsSchema>;
-type WorkspaceSettingsFormInput = z.input<typeof workspaceSettingsSchema>;
+import { useAuth } from "@/features/auth/auth-context";
+import { useBusinessContext } from "@/hooks/use-business-context";
+import { apiRequest } from "@/lib/api-client";
+import { WorkspaceTeamPanel } from "../components/WorkspaceTeamPanel";
 
 export function SettingsPage() {
+  const { user } = useAuth();
+  const { selectedWorkspace, selectedWorkspaceId } = useBusinessContext();
+  const queryClient = useQueryClient();
+  const [workspaceName, setWorkspaceName] = React.useState(selectedWorkspace?.name ?? "");
   const [savedMessage, setSavedMessage] = React.useState<string | null>(null);
+  const canRename = selectedWorkspace?.role === "OWNER";
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<WorkspaceSettingsFormInput, unknown, WorkspaceSettingsInput>({
-    resolver: zodResolver(workspaceSettingsSchema),
-    defaultValues: {
-      workspaceName: DEMO_WORKSPACE.name,
-      candidateTimeWindowHours: 48,
+  React.useEffect(() => {
+    setWorkspaceName(selectedWorkspace?.name ?? "");
+    setSavedMessage(null);
+  }, [selectedWorkspace?.id, selectedWorkspace?.name]);
+
+  const renameWorkspace = useMutation({
+    mutationFn: (name: string) => apiRequest<{ workspace: { id: string; name: string } }>(`/workspaces/${selectedWorkspaceId}`, { method: "PATCH", body: JSON.stringify({ name }) }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["workspaces"] });
+      setSavedMessage("Practice name updated.");
     },
+    onError: (reason) => setSavedMessage(reason instanceof Error ? reason.message : "Unable to update practice name."),
   });
-
-  const onSubmit = (values: WorkspaceSettingsInput) => {
-    setSavedMessage(
-      `Settings validated locally for "${values.workspaceName}" (${values.candidateTimeWindowHours}h candidate window). Server persistence arrives in Milestone M2.`
-    );
-  };
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Workspace Settings"
-        description="Accountant workspace configuration and matching policy parameters"
-        badge={<Badge variant="demo">Demo Preferences</Badge>}
-      />
+      <PageHeader title="Account & Practice Settings" description="Manage your personal login, accounting practice and team access." />
 
-      <DemoNotice
-        compact
-        description="Authentication, workspace membership management, and persistent settings will be implemented in Milestone M2."
-      />
-
-      <Card className="max-w-2xl">
+      <Card className="max-w-3xl">
         <CardHeader>
-          <CardTitle>General & Matching Preferences</CardTitle>
-          <CardDescription>
-            Workspace-wide defaults used when configuring reconciliation runs
-          </CardDescription>
+          <div className="flex items-center gap-2">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#dff3e7] text-[#12643b] dark:bg-[#244a35] dark:text-[#b9f2ce]"><UserRound className="h-4 w-4" /></div>
+            <div><CardTitle>Personal profile</CardTitle><CardDescription>Your Ujumu login identity, used across every practice you belong to.</CardDescription></div>
+          </div>
         </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1"><Label>Full name</Label><p className="text-sm font-medium text-foreground">{user?.fullName ?? "Not available"}</p></div>
+          <div className="space-y-1"><Label>Email address</Label><p className="break-all text-sm font-medium text-foreground">{user?.email ?? "Not available"}</p></div>
+          <div className="space-y-1"><Label>Account status</Label><p className="text-sm font-medium text-foreground">{user?.isActive ? "Active" : "Inactive"}</p></div>
+          <div className="space-y-1"><Label>Member since</Label><p className="text-sm font-medium text-foreground">{user?.createdAt ? new Date(user.createdAt).toLocaleDateString("en-KE", { day: "numeric", month: "long", year: "numeric" }) : "Not available"}</p></div>
+        </CardContent>
+      </Card>
+
+      <Card className="max-w-3xl">
+        <CardHeader><div className="flex items-center gap-2"><Building2 className="h-5 w-5 text-[#008F4C]"/><CardTitle>Practice details</CardTitle></div><CardDescription>Each practice has its own clients, team and financial records.</CardDescription></CardHeader>
         <CardContent>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5" noValidate>
-            <div className="space-y-1.5">
-              <Label htmlFor="ws-name">Accountant Workspace Name</Label>
-              <Input id="ws-name" {...register("workspaceName")} />
-              {errors.workspaceName ? (
-                <p className="text-xs text-destructive">{errors.workspaceName.message}</p>
-              ) : null}
-            </div>
-
-            <Separator />
-
-            <div className="space-y-1.5">
-              <Label htmlFor="window-hours">
-                Candidate Evidence Time Window (Hours)
-              </Label>
-              <Input
-                id="window-hours"
-                type="number"
-                {...register("candidateTimeWindowHours")}
-              />
-              <p className="text-xs text-muted-foreground">
-                Used only for ranking combined-evidence candidates; never authorizes
-                ambiguous automatic matching.
-              </p>
-              {errors.candidateTimeWindowHours ? (
-                <p className="text-xs text-destructive">
-                  {errors.candidateTimeWindowHours.message}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="flex items-center gap-3">
-              <Button type="submit">Save Preferences (Demo)</Button>
-              {savedMessage ? (
-                <span role="status" className="text-xs text-teal-800">
-                  {savedMessage}
-                </span>
-              ) : null}
-            </div>
+          <form className="max-w-xl space-y-3" onSubmit={(event) => { event.preventDefault(); setSavedMessage(null); if (canRename && selectedWorkspaceId && workspaceName.trim().length >= 2) renameWorkspace.mutate(workspaceName.trim()); }}>
+            <div className="space-y-1.5"><Label htmlFor="practice-name">Practice name</Label><Input id="practice-name" value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} disabled={!canRename} minLength={2} maxLength={255} required /></div>
+            {!canRename && <p className="text-xs text-muted-foreground">Only the practice owner can rename this workspace.</p>}
+            <div className="flex items-center gap-3"><Button type="submit" disabled={!canRename || workspaceName.trim().length < 2 || renameWorkspace.isPending}>{renameWorkspace.isPending ? "Saving..." : "Save practice name"}</Button>{savedMessage && <span role="status" className="text-xs text-muted-foreground">{savedMessage}</span>}</div>
           </form>
         </CardContent>
       </Card>
+
+      <WorkspaceTeamPanel />
     </div>
   );
 }

@@ -3,7 +3,7 @@ import type { BusinessMembershipRole } from "@ujumu/shared";
 import { apiRequest } from "@/lib/api-client";
 
 export interface BusinessMember { userId: string; email: string; fullName: string; role: BusinessMembershipRole; }
-export interface WorkspaceMember { userId: string; email: string; fullName: string; role: "OWNER" | "MEMBER"; }
+export interface WorkspaceMember { userId: string; email: string; fullName: string; role: "OWNER" | "ADMIN" | "MEMBER"; }
 
 export function useBusinessMembers(businessId: string, enabled = true) {
   return useQuery({

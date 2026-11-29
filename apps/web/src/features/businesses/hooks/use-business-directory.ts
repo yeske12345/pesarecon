@@ -2,10 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import type { ClientBusinessSummary } from "@ujumu/shared";
 import { apiRequest } from "@/lib/api-client";
 
-interface WorkspaceSummary {
+export interface WorkspaceSummary {
   id: string;
   name: string;
-  role: "OWNER" | "MEMBER";
+  role: "OWNER" | "ADMIN" | "MEMBER";
   createdAt: string;
 }
 
@@ -24,41 +24,36 @@ export interface DirectoryBusinessSummary extends ClientBusinessSummary {
   workspaceRole: WorkspaceSummary["role"];
 }
 
-export function useBusinessDirectory() {
+export function useBusinessDirectory(activeWorkspaceId?: string) {
   const workspacesQuery = useQuery({
     queryKey: ["workspaces"],
     queryFn: () => apiRequest<{ workspaces: WorkspaceSummary[] }>("/workspaces"),
     retry: false,
   });
   const workspaces = workspacesQuery.data?.workspaces ?? [];
-  const workspaceIds = workspaces.map((workspace) => workspace.id);
-  const workspaceId = workspaceIds[0] ?? "";
+  const effectiveWorkspaceId = activeWorkspaceId ?? workspaces[0]?.id ?? "";
+  const activeWorkspace = workspaces.find((workspace) => workspace.id === effectiveWorkspaceId) ?? null;
   const businessesQuery = useQuery({
-    queryKey: ["businesses", workspaceIds],
+    queryKey: ["businesses", effectiveWorkspaceId],
     queryFn: async () => {
-      const results = await Promise.all(workspaces.map(async (workspace) => {
-        const result = await apiRequest<{ businesses: BusinessRecord[] }>(
-          `/workspaces/${workspace.id}/businesses`
-        );
-        return result.businesses.map<DirectoryBusinessSummary>((business) => ({
-          id: business.id,
-          workspaceId: workspace.id,
-          workspaceRole: workspace.role,
-          name: business.name,
-          registrationNumber: business.registrationNumber ?? undefined,
-          currency: business.currency,
-          paymentAccountsCount: 0,
-          unreconciledCount: 0,
-          openExceptionsCount: 0,
-          isActive: business.isActive,
-          accessRole: business.role,
-        }));
+      if (!effectiveWorkspaceId) return [];
+      const result = await apiRequest<{ businesses: BusinessRecord[] }>(`/workspaces/${effectiveWorkspaceId}/businesses`);
+      return result.businesses.map<DirectoryBusinessSummary>((business) => ({
+        id: business.id,
+        workspaceId: effectiveWorkspaceId,
+        workspaceRole: activeWorkspace?.role ?? "MEMBER",
+        name: business.name,
+        registrationNumber: business.registrationNumber ?? undefined,
+        currency: business.currency,
+        paymentAccountsCount: 0,
+        unreconciledCount: 0,
+        openExceptionsCount: 0,
+        isActive: business.isActive,
+        accessRole: business.role,
       }));
-      return results.flat();
     },
-    enabled: workspacesQuery.isSuccess,
+    enabled: workspacesQuery.isSuccess && Boolean(effectiveWorkspaceId && activeWorkspace),
     retry: false,
   });
-
-  return { workspaceId, workspacesQuery, businessesQuery };
+  return { workspaceId: effectiveWorkspaceId, activeWorkspace, workspacesQuery, businessesQuery };
 }

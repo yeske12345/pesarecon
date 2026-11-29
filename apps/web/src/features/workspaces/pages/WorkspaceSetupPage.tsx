@@ -1,21 +1,24 @@
 import * as React from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiRequest } from "@/lib/api-client";
+import { useBusinessContext } from "@/hooks/use-business-context";
 
 interface WorkspaceSummary {
   id: string;
   name: string;
-  role: "OWNER" | "MEMBER";
+  role: "OWNER" | "ADMIN" | "MEMBER";
   createdAt: string;
 }
 
 export function WorkspaceSetupPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { setSelectedWorkspaceId } = useBusinessContext();
   const [name, setName] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const workspaces = useQuery({
@@ -29,7 +32,11 @@ export function WorkspaceSetupPage() {
         method: "POST",
         body: JSON.stringify({ name: workspaceName }),
       }),
-    onSuccess: () => navigate("/dashboard", { replace: true }),
+    onSuccess: async ({ workspace }) => {
+      await queryClient.invalidateQueries({ queryKey: ["workspaces"] });
+      setSelectedWorkspaceId(workspace.id);
+      navigate("/dashboard", { replace: true });
+    },
     onError: (reason) => setError(reason instanceof Error ? reason.message : "Unable to create workspace."),
   });
 

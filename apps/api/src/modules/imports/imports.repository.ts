@@ -28,7 +28,7 @@ export function createPostgresImportsRepository(database: DatabaseClient): Impor
             LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${input.userId}
             INNER JOIN payment_accounts pa ON pa.business_id = b.id AND pa.id = ${input.paymentAccountId} AND pa.is_active = true
             WHERE b.id = ${input.businessId} AND b.is_active = true
-              AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+              AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
             LIMIT 1
           `;
           if (!access) return null;
@@ -68,7 +68,7 @@ export function createPostgresImportsRepository(database: DatabaseClient): Impor
         SELECT b.id FROM businesses b
         INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
         LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
-        WHERE b.id = ${businessId} AND (wm.role = 'OWNER' OR bm.user_id IS NOT NULL) LIMIT 1
+        WHERE b.id = ${businessId} AND (wm.role IN ('OWNER', 'ADMIN') OR bm.user_id IS NOT NULL) LIMIT 1
       `;
       if (!access) return null;
       const rows = await sql<ImportBatchRecord[]>`
@@ -84,7 +84,7 @@ export function createPostgresImportsRepository(database: DatabaseClient): Impor
         SELECT b.id FROM businesses b
         INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
         LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
-        WHERE b.id = ${businessId} AND (wm.role = 'OWNER' OR bm.user_id IS NOT NULL) LIMIT 1
+        WHERE b.id = ${businessId} AND (wm.role IN ('OWNER', 'ADMIN') OR bm.user_id IS NOT NULL) LIMIT 1
       `;
       if (!access) return null;
       const [row] = await sql<ImportBatchRecord[]>`
@@ -118,7 +118,7 @@ export function createPostgresImportsRepository(database: DatabaseClient): Impor
             SELECT 1 FROM businesses b
             INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
             LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
-            WHERE b.id = ib.business_id AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+            WHERE b.id = ib.business_id AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
           )
         LIMIT 1
       `;
@@ -185,7 +185,7 @@ export function createPostgresImportsRepository(database: DatabaseClient): Impor
           LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${input.userId}
           WHERE ib.business_id = ${input.businessId} AND ib.id = ${input.batchId}
             AND ib.status IN ('UPLOADED', 'READY_FOR_CONFIRMATION')
-            AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+            AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
           FOR UPDATE OF ib
         `;
         if (!access) return null;
@@ -229,7 +229,7 @@ export function createPostgresImportsRepository(database: DatabaseClient): Impor
           LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${input.userId}
           WHERE ib.business_id = ${input.businessId} AND ib.id = ${input.batchId}
             AND ib.status = 'READY_FOR_CONFIRMATION' AND ib.possible_duplicate_rows > 0
-            AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+            AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
           FOR UPDATE OF ib
         `;
         if (!batch) return null;
@@ -267,7 +267,7 @@ export function createPostgresImportsRepository(database: DatabaseClient): Impor
           LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
           WHERE ib.business_id = ${businessId} AND ib.id = ${batchId}
             AND ib.status = 'READY_FOR_CONFIRMATION'
-            AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+            AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
           FOR UPDATE OF ib
         `;
         if (!batch || !batch.paymentAccountId) return null;
@@ -369,7 +369,7 @@ export function createPostgresImportsRepository(database: DatabaseClient): Impor
             SELECT 1 FROM businesses b
             INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
             LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
-            WHERE b.id = ib.business_id AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+            WHERE b.id = ib.business_id AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
           )
         RETURNING id, business_id AS "businessId", payment_account_id AS "paymentAccountId", uploaded_by AS "uploadedBy", import_type AS "importType", original_filename AS "originalFilename", storage_key AS "storageKey", file_hash AS "fileHash", file_size_bytes AS "fileSizeBytes", status, total_rows AS "totalRows", accepted_rows AS "acceptedRows", rejected_rows AS "rejectedRows", duplicate_rows AS "duplicateRows", possible_duplicate_rows AS "possibleDuplicateRows", source_headers AS "sourceHeaders", worksheet_name AS "worksheetName", column_mapping AS "columnMapping", created_at AS "createdAt", completed_at AS "completedAt"
       `;

@@ -33,6 +33,7 @@ afterEach(() => {
 describe("authenticated beta entry flow", () => {
   it("signs in, creates a workspace, and enters the protected application", async () => {
     const user = userEvent.setup();
+    let createdWorkspace: { id: string; name: string; role: "OWNER"; createdAt: string } | null = null;
     fetchMock.mockImplementation(async (input, init) => {
       const url = String(input);
       const method = init?.method ?? "GET";
@@ -41,19 +42,11 @@ describe("authenticated beta entry flow", () => {
         return response(200, { data: { user: userRecord, session: { id: "session-1" } } });
       }
       if (url.endsWith("/workspaces") && method === "GET") {
-        return response(200, { data: { workspaces: [] } });
+        return response(200, { data: { workspaces: createdWorkspace ? [createdWorkspace] : [] } });
       }
       if (url.endsWith("/workspaces") && method === "POST") {
-        return response(201, {
-          data: {
-            workspace: {
-              id: "workspace-1",
-              name: "Jane's Practice",
-              role: "OWNER",
-              createdAt: "2026-11-28T10:00:00.000Z",
-            },
-          },
-        });
+        createdWorkspace = { id: "workspace-1", name: "Jane's Practice", role: "OWNER", createdAt: "2026-11-28T10:00:00.000Z" };
+        return response(201, { data: { workspace: createdWorkspace } });
       }
       throw new Error(`Unexpected request: ${method} ${url}`);
     });
@@ -71,7 +64,9 @@ describe("authenticated beta entry flow", () => {
     await user.click(screen.getByRole("button", { name: "Create workspace" }));
 
     expect(await screen.findByRole("heading", { name: "Reconciliation Dashboard" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Open account menu" }));
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.getByText("accountant@example.test")).toBeInTheDocument();
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/v1/workspaces",

@@ -2,7 +2,7 @@ import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,9 @@ type FormValues = z.infer<typeof schema>;
 
 export function RegisterPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedReturn = searchParams.get("returnTo");
+  const returnTo = requestedReturn?.startsWith("/") && !requestedReturn.startsWith("//") ? requestedReturn : "/workspace/setup";
   const { register: createAccount } = useAuth();
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const {
@@ -30,7 +33,7 @@ export function RegisterPage() {
     setSubmitError(null);
     try {
       await createAccount(values);
-      navigate("/workspace/setup", { replace: true });
+      navigate(returnTo, { replace: true });
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "Unable to create your account.");
     }
@@ -73,7 +76,7 @@ export function RegisterPage() {
           </CardContent>
         </Card>
         <p className="text-center text-sm text-muted-foreground">
-          Already have an account? <Link className="font-medium text-primary hover:underline" to="/login">Sign in</Link>
+          Already have an account? <Link className="font-medium text-primary hover:underline" to={`/login${requestedReturn ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`}>Sign in</Link>
         </p>
       </div>
     </main>

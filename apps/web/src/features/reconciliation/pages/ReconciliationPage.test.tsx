@@ -18,7 +18,7 @@ function installApi(){
     else if(url.pathname==="/api/v1/workspaces/workspace-1/businesses")data={businesses:[{id:"biz-1",workspaceId:"workspace-1",name:"Live Client",registrationNumber:null,currency:"KES",isActive:true,role:"WORKSPACE_OWNER"}]};
     else if(url.pathname==="/api/v1/businesses/biz-1/reconciliation-runs"&&method==="POST"){
       const run={...runs[0]!,id:"run-2",idempotencyKey:headers.get("idempotency-key")??"",startedAt:"2026-11-28T09:00:00.000Z"};runs=[run,...runs];data=detail(run);
-    }else if(url.pathname==="/api/v1/businesses/biz-1/reconciliation-runs")data={runs};
+    }else if(url.pathname==="/api/v1/businesses/biz-1/reconciliation-runs")data={runs,total:runs.length};
     else if(url.pathname.endsWith("/proposals/proposal-1/accept")){proposalStatus="MANUALLY_ACCEPTED";data={allocation:{id:"allocation-1"}};}
     else if(url.pathname.endsWith("/proposals/proposal-1/reject")){proposalStatus="REJECTED";data={proposalId:"proposal-1",status:"REJECTED"};}
     else if(url.pathname.startsWith("/api/v1/businesses/biz-1/reconciliation-runs/"))data=detail(runs.find(run=>url.pathname.endsWith(run.id))??runs[0]!);
@@ -35,11 +35,11 @@ describe("ReconciliationPage",()=>{
     await screen.findByText("Run explainable payment-to-invoice matching for Live Client");
     const runButton=screen.getByRole("button",{name:/^Run$/i});
     fireEvent.click(runButton);
-    await waitFor(()=>expect(requests.filter(request=>request.url==="/api/v1/businesses/biz-1/reconciliation-runs"&&request.method==="POST")).toHaveLength(1));
+    await waitFor(()=>expect(requests.filter(request=>request.url.startsWith("/api/v1/businesses/biz-1/reconciliation-runs")&&request.method==="POST")).toHaveLength(1));
     await new Promise(resolve=>setTimeout(resolve,100));
     fireEvent.click(runButton);
     await new Promise(resolve=>setTimeout(resolve,5100));
-    expect(requests.filter(request=>request.url==="/api/v1/businesses/biz-1/reconciliation-runs"&&request.method==="POST")).toHaveLength(1);
+    expect(requests.filter(request=>request.url.startsWith("/api/v1/businesses/biz-1/reconciliation-runs")&&request.method==="POST")).toHaveLength(1);
   },15_000);
 
   it("loads persisted run details and accepts a suggestion through the API",async()=>{

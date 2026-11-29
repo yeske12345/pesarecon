@@ -8,7 +8,7 @@ import type { AuthService } from "../auth/auth.service.js";
 import { createPostgresReconciliationRepository } from "./reconciliation.repository.js";
 import type { ReconciliationService } from "./reconciliation.service.js";
 import { createReconciliationService } from "./reconciliation.service.js";
-import { idempotencyKeyHeader, reconciliationBusinessParams, reconciliationPeriodBody, reconciliationRunParams } from "./reconciliation.schemas.js";
+import { idempotencyKeyHeader, reconciliationBusinessParams, reconciliationPeriodBody, reconciliationRunListQuery, reconciliationRunParams } from "./reconciliation.schemas.js";
 
 export interface ReconciliationRoutesOptions { authService?: AuthService; reconciliationService?: ReconciliationService; }
 
@@ -37,9 +37,10 @@ const routes: FastifyPluginAsync<ReconciliationRoutesOptions> = async (app, opti
   app.get("/businesses/:businessId/reconciliation-runs", { preHandler: [authenticate] }, async (request) => {
     if (!request.auth) throw new UnauthorizedError();
     const { businessId } = parseParams(reconciliationBusinessParams, request.params);
-    const runs = await getService().listRuns(businessId, request.auth.userId);
-    if (!runs) throw new NotFoundError("Business not found or access denied.");
-    return { data: { runs } };
+    const filters = reconciliationRunListQuery.parse(request.query);
+    const result = await getService().listRuns(businessId, request.auth.userId, filters);
+    if (!result) throw new NotFoundError("Business not found or access denied.");
+    return { data: result };
   });
 
   app.get("/businesses/:businessId/reconciliation-runs/:runId", { preHandler: [authenticate] }, async (request) => {

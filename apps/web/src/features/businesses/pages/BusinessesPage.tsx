@@ -25,13 +25,11 @@ interface BusinessRecord { id: string; name: string; registrationNumber: string 
 
 export function BusinessesPage() {
   const queryClient = useQueryClient();
-  const { workspaceId, workspacesQuery, businessesQuery } = useBusinessDirectory();
-  const { businesses, selectedBusinessId, selectedBusiness, setSelectedBusinessId } = useBusinessContext();
+  const { selectedWorkspaceId, selectedWorkspace, businesses, selectedBusinessId, selectedBusiness, setSelectedBusinessId } = useBusinessContext();
+  const { workspacesQuery, businessesQuery } = useBusinessDirectory(selectedWorkspaceId);
   const archivedBusinesses = (businessesQuery.data ?? []).filter((business) => !business.isActive);
   const accountsQuery = usePaymentAccounts(selectedBusinessId);
-  const selectedWorkspaceId = selectedBusiness.workspaceId || workspaceId;
-  const selectedWorkspace = (workspacesQuery.data?.workspaces ?? []).find((workspace) => workspace.id === selectedWorkspaceId);
-  const isWorkspaceOwner = (selectedWorkspace ?? workspacesQuery.data?.workspaces[0])?.role === "OWNER";
+  const isWorkspaceOwner = selectedWorkspace?.role === "OWNER" || selectedWorkspace?.role === "ADMIN";
   const canManageBusiness = selectedBusiness.accessRole === "WORKSPACE_OWNER" || selectedBusiness.accessRole === "BUSINESS_ADMIN";
   const canManageMembers = selectedBusiness.accessRole === "WORKSPACE_OWNER" || selectedBusiness.accessRole === "BUSINESS_ADMIN";
   const businessMembersQuery = useBusinessMembers(selectedBusinessId, canManageMembers);
@@ -48,7 +46,7 @@ export function BusinessesPage() {
 
   const createBusiness = async (values: CreateClientBusinessInput) => {
     if (!selectedWorkspaceId) throw new Error("Create a workspace before adding client businesses.");
-    if (!isWorkspaceOwner) throw new Error("Only a workspace owner can add client businesses.");
+    if (!isWorkspaceOwner) throw new Error("Only a practice owner or admin can add client businesses.");
     const hasInitialAccount = Boolean(values.primaryAccountType && values.primaryAccountIdentifier && values.primaryAccountLabel);
     await apiRequest(hasInitialAccount ? `/workspaces/${selectedWorkspaceId}/businesses/setup` : `/workspaces/${selectedWorkspaceId}/businesses`, {
       method: "POST",
@@ -77,7 +75,7 @@ export function BusinessesPage() {
   };
 
   const deleteBusiness = async (businessId: string, businessName: string) => {
-    if (!window.confirm("Permanently delete " + businessName + "? This is only allowed when the business has no customers, invoices, imports, transactions, or reconciliation records. If it has records, nothing will be deleted and you can archive it instead.")) return;
+    if (!window.confirm(`Permanently delete ${businessName}? This cannot be undone. Deletion is allowed only when the business has no financial or import records.`)) return;
     try {
       await apiRequest("/businesses/" + businessId, { method: "DELETE" });
       await queryClient.invalidateQueries({ queryKey: ["businesses"] });
@@ -160,7 +158,6 @@ export function BusinessesPage() {
                     <div className="flex flex-wrap items-center gap-1 border-t border-border/70 pt-2">
                       <EditBusinessDialog business={{ id: business.id, name: business.name, registrationNumber: business.registrationNumber ?? null }} onSave={(values) => updateBusiness(business.id, values)} />
                       <Button size="sm" variant="ghost" onClick={() => void archiveBusiness(business.id, business.name)}><Archive className="h-3.5 w-3.5" />Archive</Button>
-                      <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => void deleteBusiness(business.id, business.name)}><Trash2 className="h-3.5 w-3.5" />Delete if empty</Button>
                     </div>
                   )}
                 </CardContent>
@@ -170,7 +167,7 @@ export function BusinessesPage() {
         </section>
       )}
 
-      {archivedBusinesses.length > 0 && <Card><CardHeader><CardTitle>Archived Client Businesses</CardTitle><CardDescription>Archived businesses are hidden from normal work, but their financial history is retained. Restore one if you need it again.</CardDescription></CardHeader><CardContent className="space-y-2">{archivedBusinesses.map((business) => <div key={business.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3"><div><p className="text-sm font-medium">{business.name}</p><p className="text-xs text-muted-foreground">Archived · Existing records retained</p></div>{(business.accessRole === "WORKSPACE_OWNER" || business.accessRole === "BUSINESS_ADMIN") && <Button size="sm" variant="outline" onClick={() => void restoreBusiness(business.id, business.name)}>Restore business</Button>}</div>)}</CardContent></Card>}
+      {archivedBusinesses.length > 0 && <Card><CardHeader><CardTitle>Archived Client Businesses</CardTitle><CardDescription>Archived businesses are hidden from normal work, but their financial history is retained. Restore one if you need it again.</CardDescription></CardHeader><CardContent className="space-y-2">{archivedBusinesses.map((business) => <div key={business.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3"><div><p className="text-sm font-medium">{business.name}</p><p className="text-xs text-muted-foreground">Archived · Existing records retained</p></div>{(business.accessRole === "WORKSPACE_OWNER" || business.accessRole === "BUSINESS_ADMIN") && <div className="flex items-center gap-2"><Button size="sm" variant="outline" onClick={() => void restoreBusiness(business.id, business.name)}>Restore business</Button><Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => void deleteBusiness(business.id, business.name)}><Trash2 className="h-3.5 w-3.5" />Delete permanently</Button></div>}</div>)}</CardContent></Card>}
 
       {selectedBusiness.id !== "none" && <Card><CardHeader className="border-b border-border/70 pb-4"><div className="flex items-center gap-2"><CreditCard className="h-4 w-4 text-primary" aria-hidden="true" /><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>Payment Accounts: {selectedBusiness.name}</CardTitle><CardDescription>Payment channels registered to this client business. Correct account types and labels, or deactivate old channels. Identifiers stay fixed to protect historical links.</CardDescription></div>{canManageBusiness && <AddPaymentAccountDialog onCreate={createPaymentAccount} />}</div></div></CardHeader><CardContent className="p-0">{accountsQuery.isPending ? <div className="p-6"><LoadingState label="Loading payment accounts..." /></div> : accountsQuery.isError ? <div className="p-6"><ErrorState onRetry={() => void accountsQuery.refetch()} /></div> : !accountsQuery.data?.length ? <div className="p-6"><EmptyState title="No payment accounts configured" description="This business has no M-Pesa payment accounts yet." /></div> : <Table><TableHeader><TableRow><TableHead>Account Label</TableHead><TableHead>Type</TableHead><TableHead>Identifier / Shortcode</TableHead><TableHead>Status</TableHead>{canManageBusiness && <TableHead className="text-right">Actions</TableHead>}</TableRow></TableHeader><TableBody>{accountsQuery.data.map((account) => <TableRow key={account.id}><TableCell className="font-medium text-foreground">{account.label}</TableCell><TableCell><PaymentAccountTypeBadge type={account.type} /></TableCell><TableCell className="font-financial text-xs text-muted-foreground">{account.identifier}</TableCell><TableCell><Badge variant={account.isActive ? "success" : "neutral"}>{account.isActive ? "Active" : "Inactive"}</Badge></TableCell>{canManageBusiness && <TableCell className="text-right"><div className="flex justify-end gap-2"><EditPaymentAccountDialog account={account} onSave={(changes) => updatePaymentAccount(account.id, changes)} /><Button size="sm" variant="ghost" onClick={() => { const next = !account.isActive; if (next || window.confirm("Deactivate " + account.label + "? Existing imported transactions and history will be retained, but this account will no longer be selectable for new imports.")) void updatePaymentAccount(account.id, { isActive: next }); }}>{account.isActive ? "Deactivate" : "Reactivate"}</Button></div></TableCell>}</TableRow>)}</TableBody></Table>}</CardContent></Card>}
 

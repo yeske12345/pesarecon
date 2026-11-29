@@ -19,7 +19,7 @@ async function setup() {
     async loadInput() { return { transactions: [], invoices: [] }; },
     async findRunByIdempotencyKey() { return null; },
     createRunWithResults: vi.fn(async () => run),
-    async listRuns(_businessId, userId) { return userId === "outsider" ? null : [run.run]; },
+    async listRuns(_businessId, userId) { return userId === "outsider" ? null : { runs: [run.run], total: 1 }; },
     async findRun(_businessId, id, userId) { return userId === "outsider" || id !== runId ? null : run; },
   };
   const service = createReconciliationService(repository);
@@ -57,7 +57,11 @@ describe("reconciliation routes", () => {
     try {
       const list = await app.inject({ method: "GET", url: `/api/v1/businesses/${businessId}/reconciliation-runs`, headers: { cookie: `${SESSION_COOKIE_NAME}=owner` } });
       expect(list.statusCode).toBe(200);
-      expect(list.json().data.runs).toHaveLength(1);
+      expect(list.json().data).toMatchObject({ runs: [run.run], total: 1 });
+      const filtered = await app.inject({ method: "GET", url: `/api/v1/businesses/${businessId}/reconciliation-runs?page=2&pageSize=10&startDate=2026-11-01&endDate=2026-11-30`, headers: { cookie: `${SESSION_COOKIE_NAME}=owner` } });
+      expect(filtered.statusCode).toBe(200);
+      const invalidFilters = await app.inject({ method: "GET", url: `/api/v1/businesses/${businessId}/reconciliation-runs?startDate=2026-12-01&endDate=2026-11-01`, headers: { cookie: `${SESSION_COOKIE_NAME}=owner` } });
+      expect(invalidFilters.statusCode).toBe(400);
       const detail = await app.inject({ method: "GET", url: `/api/v1/businesses/${businessId}/reconciliation-runs/${runId}`, headers: { cookie: `${SESSION_COOKIE_NAME}=owner` } });
       expect(detail.statusCode).toBe(200);
       expect(detail.json().data).toEqual(run);

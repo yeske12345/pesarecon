@@ -18,7 +18,7 @@ export interface BusinessSetupRecord { business: BusinessRecord; paymentAccount:
 export interface UpdatePaymentAccountInput { userId: string; businessId: string; accountId: string; changes: { accountType?: PaymentAccountType; displayName?: string | null; isActive?: boolean }; }
 export interface SetBusinessMemberRoleInput { businessId: string; actorUserId: string; memberUserId: string; role: BusinessMembershipRole; }
 export interface BusinessMemberRecord { userId: string; email: string; fullName: string; role: BusinessMembershipRole; }
-export interface BusinessWorkspaceMemberRecord { userId: string; email: string; fullName: string; role: "OWNER" | "MEMBER"; }
+export interface BusinessWorkspaceMemberRecord { userId: string; email: string; fullName: string; role: "OWNER" | "ADMIN" | "MEMBER"; }
 export interface BusinessesRepository {
   createForWorkspace(input: CreateBusinessInput): Promise<BusinessRecord | null>;
   createForWorkspaceWithPaymentAccount(input: CreateBusinessWithPaymentAccountInput): Promise<BusinessSetupRecord | null>;

@@ -72,7 +72,7 @@ export interface ReconciliationRepository {
   loadInput(input: { businessId: string; userId: string; period?: ReconciliationInput["period"] }): Promise<ReconciliationDataset | null>;
   findRunByIdempotencyKey(input: { businessId: string; userId: string; idempotencyKey: string; period?: ReconciliationInput["period"] }): Promise<ReconciliationRunDetail | null>;
   createRunWithResults(input: ReconciliationCreateRunInput): Promise<ReconciliationRunDetail | null>;
-  listRuns(businessId: string, userId: string): Promise<ReconciliationRunSummary[] | null>;
+  listRuns(businessId: string, userId: string, filters: { page: number; pageSize: number; startDate?: string; endDate?: string }): Promise<{ runs: ReconciliationRunSummary[]; total: number } | null>;
   findRun(businessId: string, runId: string, userId: string): Promise<ReconciliationRunDetail | null>;
 }
 
@@ -161,7 +161,7 @@ export function createPostgresReconciliationRepository(database: DatabaseClient)
       SELECT true AS allowed FROM businesses b
       INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
       LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
-      WHERE b.id = ${businessId} AND (wm.role = 'OWNER' OR bm.user_id IS NOT NULL) LIMIT 1
+      WHERE b.id = ${businessId} AND (wm.role IN ('OWNER', 'ADMIN') OR bm.user_id IS NOT NULL) LIMIT 1
     `;
     return Boolean(row);
   }
@@ -172,7 +172,7 @@ export function createPostgresReconciliationRepository(database: DatabaseClient)
       INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
       LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
       WHERE b.id = ${businessId} AND b.is_active = true
-        AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT')) LIMIT 1
+        AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT')) LIMIT 1
     `;
     return Boolean(row);
   }
@@ -184,7 +184,7 @@ export function createPostgresReconciliationRepository(database: DatabaseClient)
         INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${input.userId}
         LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${input.userId}
         WHERE b.id = ${input.businessId} AND b.is_active = true
-          AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT')) LIMIT 1
+          AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT')) LIMIT 1
       `;
       if (!business) return null;
 
@@ -423,15 +423,20 @@ export function createPostgresReconciliationRepository(database: DatabaseClient)
       });
     },
 
-    async listRuns(businessId, userId) {
+    async listRuns(businessId, userId, filters) {
       if (!(await canReadBusiness(businessId, userId))) return null;
+      const conditions = sql`business_id = ${businessId}
+        AND (${filters.startDate ?? null}::date IS NULL OR (started_at AT TIME ZONE 'Africa/Nairobi')::date >= ${filters.startDate ?? null}::date)
+        AND (${filters.endDate ?? null}::date IS NULL OR (started_at AT TIME ZONE 'Africa/Nairobi')::date <= ${filters.endDate ?? null}::date)`;
+      const [count] = await sql<{ total: number }[]>`SELECT COUNT(*)::int AS total FROM reconciliation_runs WHERE ${conditions}`;
       const rows = await sql<RunRow[]>`
         SELECT id, business_id AS "businessId", initiated_by AS "initiatedBy", status, idempotency_key AS "idempotencyKey", rules_version AS "rulesVersion",
           period_start AS "periodStart", period_end AS "periodEnd", transaction_count AS "transactionCount", invoice_count AS "invoiceCount",
           matched_count AS "matchedCount", suggested_count AS "suggestedCount", unmatched_count AS "unmatchedCount", started_at AS "startedAt", completed_at AS "completedAt"
-        FROM reconciliation_runs WHERE business_id = ${businessId} ORDER BY started_at DESC, id DESC LIMIT 50
+        FROM reconciliation_runs WHERE ${conditions} ORDER BY started_at DESC, id DESC
+        LIMIT ${filters.pageSize} OFFSET ${(filters.page - 1) * filters.pageSize}
       `;
-      return rows.map(mapRun);
+      return { runs: rows.map(mapRun), total: count?.total ?? 0 };
     },
 
     async findRun(businessId, runId, userId) {

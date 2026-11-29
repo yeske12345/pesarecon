@@ -5,6 +5,7 @@ import { useAuth } from "@/features/auth/auth-context";
 
 const LoginPage = React.lazy(() => import("@/features/auth/pages/LoginPage").then((module) => ({ default: module.LoginPage })));
 const RegisterPage = React.lazy(() => import("@/features/auth/pages/RegisterPage").then((module) => ({ default: module.RegisterPage })));
+const WorkspaceAddPage = React.lazy(() => import("@/features/workspaces/pages/WorkspaceAddPage").then((module) => ({ default: module.WorkspaceAddPage })));
 const WorkspaceSetupPage = React.lazy(() => import("@/features/workspaces/pages/WorkspaceSetupPage").then((module) => ({ default: module.WorkspaceSetupPage })));
 const BusinessesPage = React.lazy(() => import("@/features/businesses/pages/BusinessesPage").then((module) => ({ default: module.BusinessesPage })));
 const CustomersPage = React.lazy(() => import("@/features/customers/pages/CustomersPage").then((module) => ({ default: module.CustomersPage })));
@@ -15,6 +16,7 @@ const InvoicesPage = React.lazy(() => import("@/features/invoices/pages/Invoices
 const ReconciliationPage = React.lazy(() => import("@/features/reconciliation/pages/ReconciliationPage").then((module) => ({ default: module.ReconciliationPage })));
 const ReportsPage = React.lazy(() => import("@/features/reports/pages/ReportsPage").then((module) => ({ default: module.ReportsPage })));
 const SettingsPage = React.lazy(() => import("@/features/settings/pages/SettingsPage").then((module) => ({ default: module.SettingsPage })));
+const PricingPage = React.lazy(() => import("@/features/pricing/pages/PricingPage").then((module) => ({ default: module.PricingPage })));
 const TransactionsPage = React.lazy(() => import("@/features/transactions/pages/TransactionsPage").then((module) => ({ default: module.TransactionsPage })));
 
 function PageLoadingFallback() {
@@ -47,6 +49,7 @@ export function AppRouter() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
           </Route>
+          <Route path="/workspace/add" element={<WorkspaceAddPage />} />
           <Route element={<RequireAuth />}>
             <Route path="/workspace/setup" element={<WorkspaceSetupPage />} />
             <Route element={<AppLayout><Outlet /></AppLayout>}>
@@ -60,6 +63,7 @@ export function AppRouter() {
               <Route path="/reconciliation" element={<ReconciliationPage />} />
               <Route path="/exceptions" element={<ExceptionsPage />} />
               <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/pricing" element={<PricingPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
           </Route>

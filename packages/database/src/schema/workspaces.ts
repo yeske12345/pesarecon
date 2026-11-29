@@ -1,6 +1,10 @@
+import { sql } from "drizzle-orm";
 import type { BusinessMembershipRole, WorkspaceRole } from "@ujumu/shared";
 import {
   boolean,
+  text,
+  timestamp,
+  uuid as uuidType,
   char,
   index,
   pgTable,
@@ -38,6 +42,27 @@ export const workspaceMemberships = pgTable(
     ),
   ]
 );
+
+
+export const workspaceInvitations = pgTable("workspace_invitations", {
+  id: uuidPrimaryKey(),
+  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  email: varchar("email", { length: 255 }).notNull(),
+  workspaceRole: varchar("workspace_role", { length: 30 }).notNull(),
+  businessRole: varchar("business_role", { length: 30 }),
+  businessIds: uuidType("business_ids").array().notNull().default([]),
+  tokenHash: text("token_hash").notNull(),
+  invitedBy: uuid("invited_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  createdAt: createdAtColumn(),
+}, (table) => [
+  uniqueIndex("workspace_invitations_token_hash_unique").on(table.tokenHash),
+  index("workspace_invitations_workspace_created_idx").on(table.workspaceId, table.createdAt),
+  index("workspace_invitations_email_idx").on(table.email),
+  uniqueIndex("workspace_invitations_pending_unique").on(table.workspaceId, table.email).where(sql`accepted_at IS NULL AND revoked_at IS NULL`),
+]);
 
 export const businesses = pgTable(
   "businesses",
@@ -87,3 +112,6 @@ export type Business = typeof businesses.$inferSelect;
 export type NewBusiness = typeof businesses.$inferInsert;
 export type BusinessMembership = typeof businessMemberships.$inferSelect;
 export type NewBusinessMembership = typeof businessMemberships.$inferInsert;
+
+export type WorkspaceInvitation = typeof workspaceInvitations.$inferSelect;
+export type NewWorkspaceInvitation = typeof workspaceInvitations.$inferInsert;

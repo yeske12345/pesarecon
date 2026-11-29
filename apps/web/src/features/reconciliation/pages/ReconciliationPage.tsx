@@ -1,6 +1,6 @@
 import * as React from "react";
 import { formatMoneyMinorUnits } from "@ujumu/shared";
-import { GitCompareArrows, ShieldAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, GitCompareArrows, ShieldAlert } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { BusinessRequiredState, EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +23,16 @@ function pendingProposal(status:string){return status==="SUGGESTED"||status==="A
 
 export function ReconciliationPage(){
   const {selectedBusiness,selectedBusinessId,isLoading:isBusinessLoading,isUnavailable,retryBusinessDirectory}=useBusinessContext();
-  const runsQuery=useReconciliationRuns(selectedBusinessId);
+  const [historyPage,setHistoryPage]=React.useState(1);
+  const [historyStartDate,setHistoryStartDate]=React.useState("");
+  const [historyEndDate,setHistoryEndDate]=React.useState("");
+  const [historyStartDraft,setHistoryStartDraft]=React.useState("");
+  const [historyEndDraft,setHistoryEndDraft]=React.useState("");
+  const [historyDateError,setHistoryDateError]=React.useState("");
+  const runsQuery=useReconciliationRuns(selectedBusinessId,{page:historyPage,pageSize:10,...(historyStartDate?{startDate:historyStartDate}:{}),...(historyEndDate?{endDate:historyEndDate}:{})});
+  const runRows=runsQuery.data?.runs??[];
+  const totalRuns=runsQuery.data?.total??0;
+  const totalRunPages=Math.max(1,Math.ceil(totalRuns/10));
   const createRun=useCreateReconciliationRun(selectedBusinessId);
   const [selectedRunId,setSelectedRunId]=React.useState("");
   const [startDate,setStartDate]=React.useState("");
@@ -40,9 +49,9 @@ export function ReconciliationPage(){
   const rejectProposal=useRejectReconciliationProposal(selectedBusinessId,selectedRunId);
 
   React.useEffect(()=>{
-    if(!selectedRunId&&runsQuery.data?.length)setSelectedRunId(runsQuery.data[0]!.id);
-    if(selectedRunId&&runsQuery.data&&!runsQuery.data.some(run=>run.id===selectedRunId))setSelectedRunId(runsQuery.data[0]?.id??"");
-  },[runsQuery.data,selectedRunId]);
+    if(!selectedRunId&&runRows.length)setSelectedRunId(runRows[0]!.id);
+    if(selectedRunId&&runRows.length&&!runRows.some(run=>run.id===selectedRunId)&&historyPage===1)setSelectedRunId(runRows[0]?.id??"");
+  },[runRows,selectedRunId,historyPage]);
 
   function startReconciliation(){
     if(runInFlight.current||createRun.isPending||Date.now()<runCooldownUntil.current)return;
@@ -53,7 +62,7 @@ export function ReconciliationPage(){
     runCooldownUntil.current=Date.now()+5000;
     setRunCooldownActive(true);
     createRun.mutate({period:startDate&&endDate?{startDate,endDate}:undefined,idempotencyKey:runKey},{
-      onSuccess:(result)=>{setSelectedRunId(result.run.id);setRunKey(crypto.randomUUID());runInFlight.current=false;window.setTimeout(()=>setRunCooldownActive(false),Math.max(0,runCooldownUntil.current-Date.now()));},
+      onSuccess:(result)=>{setSelectedRunId(result.run.id);setHistoryPage(1);setHistoryStartDate("");setHistoryEndDate("");setHistoryStartDraft("");setHistoryEndDraft("");setRunKey(crypto.randomUUID());runInFlight.current=false;window.setTimeout(()=>setRunCooldownActive(false),Math.max(0,runCooldownUntil.current-Date.now()));},
       onError:()=>{runInFlight.current=false;runCooldownUntil.current=0;setRunCooldownActive(false);},
     });
   }
@@ -91,9 +100,20 @@ export function ReconciliationPage(){
 
     <Card className="overflow-hidden">
       <CardHeader className="border-b border-border/70 bg-[#fbfdfb] dark:bg-[#202d27] pb-4"><CardTitle>Reconciliation run history</CardTitle><CardDescription>Immutable run records, counts and date windows for this business.</CardDescription></CardHeader>
-      <CardContent className="p-0">
-        {isBusinessLoading?<div className="p-6"><LoadingState label="Loading client businesses..."/></div>:isUnavailable?<div className="p-6"><ErrorState title="Unable to load client businesses" description="The business directory could not be retrieved. No demonstration records are substituted." onRetry={retryBusinessDirectory}/></div>:!selectedBusinessId?<div className="p-6"><BusinessRequiredState title="Add a client business before reconciling" description="Reconciliation run history is tied to a client business. Add one, import its M-Pesa statement and invoices, then run reconciliation."/></div>:runsQuery.isPending?<div className="p-6"><LoadingState label="Loading reconciliation runs..."/></div>:runsQuery.isError?<div className="p-6"><ErrorState onRetry={()=>void runsQuery.refetch()}/></div>:!runsQuery.data?.length?<div className="p-6"><EmptyState title="No reconciliation runs yet" description="Import a payment statement and invoices, then run reconciliation to create the first run."/></div>:
-          <Table><TableHeader><TableRow><TableHead>Run</TableHead><TableHead>Period</TableHead><TableHead>Executed</TableHead><TableHead className="text-right">Matched</TableHead><TableHead className="text-right">Suggested</TableHead><TableHead className="text-right">Unmatched</TableHead><TableHead/></TableRow></TableHeader><TableBody>{runsQuery.data.map(run=><TableRow key={run.id} data-state={selectedRunId===run.id?"selected":undefined}><TableCell><div className="font-medium">{run.status.replaceAll("_"," ")}</div><div className="font-mono text-[10px] text-muted-foreground">{run.id.slice(0,8)}</div></TableCell><TableCell className="text-xs">{run.periodStart&&run.periodEnd?`${run.periodStart} to ${run.periodEnd}`:"All available dates"}</TableCell><TableCell className="text-xs text-muted-foreground">{new Date(run.startedAt).toLocaleString()}</TableCell><TableCell className="text-right font-mono">{run.matchedCount}</TableCell><TableCell className="text-right font-mono">{run.suggestedCount}</TableCell><TableCell className="text-right font-mono">{run.unmatchedCount}</TableCell><TableCell><Button size="sm" variant={selectedRunId===run.id?"secondary":"outline"} onClick={()=>setSelectedRunId(run.id)}>Open</Button></TableCell></TableRow>)}</TableBody></Table>}
+      <CardContent className="space-y-4 p-4 sm:p-5">
+        {isBusinessLoading?<LoadingState label="Loading client businesses..."/>:isUnavailable?<ErrorState title="Unable to load client businesses" description="The business directory could not be retrieved. No demonstration records are substituted." onRetry={retryBusinessDirectory}/>:!selectedBusinessId?<BusinessRequiredState title="Add a client business before reconciling" description="Reconciliation run history is tied to a client business. Add one, import its M-Pesa statement and invoices, then run reconciliation."/>:runsQuery.isPending?<LoadingState label="Loading reconciliation runs..."/>:runsQuery.isError?<ErrorState onRetry={()=>void runsQuery.refetch()}/>:<>
+          <div className="flex flex-col gap-3 rounded-lg border border-border/70 bg-muted/20 p-3 sm:flex-row sm:items-end">
+            <label className="grid flex-1 gap-1 text-xs font-medium">From date<Input type="date" value={historyStartDraft} onChange={event=>setHistoryStartDraft(event.target.value)}/></label>
+            <label className="grid flex-1 gap-1 text-xs font-medium">To date<Input type="date" value={historyEndDraft} onChange={event=>setHistoryEndDraft(event.target.value)}/></label>
+            <Button size="sm" variant="outline" onClick={()=>{if(historyStartDraft&&historyEndDraft&&historyStartDraft>historyEndDraft){setHistoryDateError("From date must be on or before to date.");return;}setHistoryDateError("");setHistoryStartDate(historyStartDraft);setHistoryEndDate(historyEndDraft);setHistoryPage(1);}}>Apply filters</Button>
+            <Button size="sm" variant="ghost" onClick={()=>{setHistoryStartDate("");setHistoryEndDate("");setHistoryStartDraft("");setHistoryEndDraft("");setHistoryDateError("");setHistoryPage(1);}}>Clear</Button>
+          </div>
+          {historyDateError?<p role="alert" className="text-xs text-destructive">{historyDateError}</p>:null}
+          {runRows.length===0?<EmptyState title={totalRuns===0&& (historyStartDate||historyEndDate)?"No runs in this date range":"No reconciliation runs yet"} description={totalRuns===0&& (historyStartDate||historyEndDate)?"Adjust the date filters to see other reconciliation runs.":"Import a payment statement and invoices, then run reconciliation to create the first run."}/>:<>
+            <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>Run</TableHead><TableHead>Period</TableHead><TableHead>Executed</TableHead><TableHead className="text-right">Matched</TableHead><TableHead className="text-right">Suggested</TableHead><TableHead className="text-right">Unmatched</TableHead><TableHead/></TableRow></TableHeader><TableBody>{runRows.map(run=><TableRow key={run.id} data-state={selectedRunId===run.id?"selected":undefined}><TableCell><div className="font-medium">{run.status.replaceAll("_"," ")}</div><div className="font-mono text-[10px] text-muted-foreground">{run.id.slice(0,8)}</div></TableCell><TableCell className="text-xs">{run.periodStart&&run.periodEnd?`${run.periodStart} to ${run.periodEnd}`:"All available dates"}</TableCell><TableCell className="text-xs text-muted-foreground">{new Date(run.startedAt).toLocaleString("en-KE",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Nairobi"})}</TableCell><TableCell className="text-right font-mono">{run.matchedCount}</TableCell><TableCell className="text-right font-mono">{run.suggestedCount}</TableCell><TableCell className="text-right font-mono">{run.unmatchedCount}</TableCell><TableCell><Button size="sm" variant={selectedRunId===run.id?"secondary":"outline"} onClick={()=>setSelectedRunId(run.id)}>Open</Button></TableCell></TableRow>)}</TableBody></Table></div>
+            <div className="flex flex-col gap-2 border-t border-border/70 pt-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between"><span>Showing {(historyPage-1)*10+1}–{Math.min(historyPage*10,totalRuns)} of {totalRuns} runs</span><div className="flex items-center gap-2"><Button size="sm" variant="outline" onClick={()=>setHistoryPage(page=>Math.max(1,page-1))} disabled={historyPage<=1}><ChevronLeft className="h-3.5 w-3.5"/>Previous</Button><span className="min-w-[76px] text-center tabular-nums">Page {historyPage} of {totalRunPages}</span><Button size="sm" variant="outline" onClick={()=>setHistoryPage(page=>Math.min(totalRunPages,page+1))} disabled={historyPage>=totalRunPages}>Next<ChevronRight className="h-3.5 w-3.5"/></Button></div></div>
+          </>}
+        </>}
       </CardContent>
     </Card>
 

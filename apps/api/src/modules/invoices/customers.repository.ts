@@ -13,7 +13,7 @@ export function createPostgresCustomersRepository(database: DatabaseClient): Cus
         SELECT b.id FROM businesses b
         INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
         LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
-        WHERE b.id = ${businessId} AND (wm.role = 'OWNER' OR bm.user_id IS NOT NULL) LIMIT 1
+        WHERE b.id = ${businessId} AND (wm.role IN ('OWNER', 'ADMIN') OR bm.user_id IS NOT NULL) LIMIT 1
       `;
       if (!access.length) return null;
       const rows = await sql<CustomerRecord[]>`
@@ -33,7 +33,7 @@ export function createPostgresCustomersRepository(database: DatabaseClient): Cus
         FROM businesses b
         INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${input.userId}
         LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${input.userId}
-        WHERE b.id = ${input.businessId} AND b.is_active = true AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+        WHERE b.id = ${input.businessId} AND b.is_active = true AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
         RETURNING id, business_id AS "businessId", name, phone, email,
           external_reference AS "externalReference", created_at AS "createdAt", updated_at AS "updatedAt"
       `;
@@ -47,7 +47,7 @@ export function createPostgresCustomersRepository(database: DatabaseClient): Cus
             SELECT 1 FROM businesses b
             INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${input.userId}
             LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${input.userId}
-            WHERE b.id = c.business_id AND b.is_active = true AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+            WHERE b.id = c.business_id AND b.is_active = true AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
           )
         RETURNING c.id, c.business_id AS "businessId", c.name, c.phone, c.email,
           c.external_reference AS "externalReference", c.archived_at AS "archivedAt", c.created_at AS "createdAt", c.updated_at AS "updatedAt"
@@ -62,7 +62,7 @@ export function createPostgresCustomersRepository(database: DatabaseClient): Cus
             SELECT 1 FROM businesses b
             INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${input.userId}
             LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${input.userId}
-            WHERE b.id = c.business_id AND b.is_active = true AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+            WHERE b.id = c.business_id AND b.is_active = true AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
           )
         RETURNING c.id, c.business_id AS "businessId", c.name, c.phone, c.email,
           c.external_reference AS "externalReference", c.archived_at AS "archivedAt", c.created_at AS "createdAt", c.updated_at AS "updatedAt"
@@ -82,7 +82,7 @@ export function createPostgresCustomersRepository(database: DatabaseClient): Cus
             SELECT 1 FROM businesses b
             INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${input.userId}
             LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${input.userId}
-            WHERE b.id = c.business_id AND b.is_active = true AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+            WHERE b.id = c.business_id AND b.is_active = true AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
           )
         RETURNING c.id, c.business_id AS "businessId", c.name, c.phone, c.email,
           c.external_reference AS "externalReference", c.archived_at AS "archivedAt", c.created_at AS "createdAt", c.updated_at AS "updatedAt"

@@ -33,13 +33,20 @@ function createWorkspaceTestApp() {
     },
     async listMembers(workspaceId, actorUserId) {
       const record = records.find((item) => item.id === workspaceId && item.ownerUserId === actorUserId);
-      return record ? [{ userId: actorUserId, email: "owner@example.test", fullName: "Workspace Owner", role: "OWNER" as const }] : null;
+      return record ? [{ userId: actorUserId, email: "owner@example.test", fullName: "Workspace Owner", role: "OWNER" as const, businessAccess: [] }] : null;
     },
     async listForUser(userId) {
       return records
         .filter((record) => record.ownerUserId === userId)
         .map(({ id, name, role, createdAt }) => ({ id, name, role, createdAt }));
     },
+    async createInvitation() { return null; },
+    async listInvitations() { return null; },
+    async revokeInvitation() { return false; },
+    async acceptInvitation() { return null; },
+    async removeMember() { return false; },
+    async setMemberRole() { return false; },
+    async renameWorkspace() { return null; },
     async findForUserById(workspaceId, userId) {
       const record = records.find(
         (item) => item.id === workspaceId && item.ownerUserId === userId

@@ -7,7 +7,7 @@
  * TypeScript types.
  */
 
-export const WORKSPACE_ROLES = ["OWNER", "MEMBER"] as const;
+export const WORKSPACE_ROLES = ["OWNER", "ADMIN", "MEMBER"] as const;
 export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
 
 export const BUSINESS_MEMBERSHIP_ROLES = [

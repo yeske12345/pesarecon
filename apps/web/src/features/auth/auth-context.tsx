@@ -59,7 +59,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // The initial /auth/me request can still be in flight when login succeeds.
       // Cancel it before writing the authenticated user so a late 401 cannot
       // overwrite the newly established session in the query cache.
-      await queryClient.cancelQueries({ queryKey: AUTH_QUERY_KEY, exact: true });
+      await queryClient.cancelQueries();
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
       queryClient.setQueryData(AUTH_QUERY_KEY, result.user);
     },
     [queryClient]
@@ -71,7 +72,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         "/auth/register",
         { method: "POST", body: JSON.stringify(input) }
       );
-      await queryClient.cancelQueries({ queryKey: AUTH_QUERY_KEY, exact: true });
+      await queryClient.cancelQueries();
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
       queryClient.setQueryData(AUTH_QUERY_KEY, result.user);
     },
     [queryClient]
@@ -79,8 +81,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = React.useCallback(async () => {
     await apiRequest<{ loggedOut: boolean }>("/auth/logout", { method: "POST" });
+    await queryClient.cancelQueries();
+    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
+    localStorage.removeItem("ujumu_active_workspace");
     queryClient.setQueryData(AUTH_QUERY_KEY, null);
-    await queryClient.invalidateQueries({ queryKey: ["workspaces"] });
   }, [queryClient]);
 
   const value = React.useMemo<AuthContextValue>(

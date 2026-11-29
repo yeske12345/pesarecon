@@ -43,7 +43,7 @@ export function createPostgresInvoicesRepository(database: DatabaseClient): Invo
         SELECT 1 FROM businesses b
         INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
         LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
-        WHERE b.id = i.business_id AND (wm.role = 'OWNER' OR bm.user_id IS NOT NULL)
+        WHERE b.id = i.business_id AND (wm.role IN ('OWNER', 'ADMIN') OR bm.user_id IS NOT NULL)
       )
     LIMIT 1
   `;
@@ -54,7 +54,7 @@ export function createPostgresInvoicesRepository(database: DatabaseClient): Invo
         SELECT b.id FROM businesses b
         INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
         LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
-        WHERE b.id = ${businessId} AND (wm.role = 'OWNER' OR bm.user_id IS NOT NULL) LIMIT 1
+        WHERE b.id = ${businessId} AND (wm.role IN ('OWNER', 'ADMIN') OR bm.user_id IS NOT NULL) LIMIT 1
       `;
       if (!access) return null;
       const rows = await sql<InvoiceRecord[]>`
@@ -119,7 +119,7 @@ export function createPostgresInvoicesRepository(database: DatabaseClient): Invo
             INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${input.userId}
             LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${input.userId}
             LEFT JOIN customers c ON c.business_id = b.id AND c.id = ${input.customerId ?? null}
-            WHERE b.id = ${input.businessId} AND b.is_active = true AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+            WHERE b.id = ${input.businessId} AND b.is_active = true AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
               AND (${input.customerId ?? null}::uuid IS NULL OR (c.id IS NOT NULL AND c.archived_at IS NULL))
             RETURNING id, business_id AS "businessId", customer_id AS "customerId", invoice_number AS "invoiceNumber", amount_due_minor::text AS "amountDueMinor", currency, issue_date::text AS "issueDate", due_date::text AS "dueDate", payment_reference AS "paymentReference", description, status, created_at AS "createdAt", updated_at AS "updatedAt"
           `;
@@ -145,7 +145,7 @@ export function createPostgresInvoicesRepository(database: DatabaseClient): Invo
             INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${input.userId}
             LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${input.userId}
             WHERE i.business_id = ${input.businessId} AND i.id = ${input.invoiceId} AND i.status <> 'VOID' AND b.is_active = true
-              AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+              AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
             FOR UPDATE OF i
           `;
           if (!existing) return null;

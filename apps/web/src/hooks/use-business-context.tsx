@@ -1,28 +1,60 @@
 import * as React from "react";
-import { useBusinessDirectory, type DirectoryBusinessSummary } from "@/features/businesses/hooks/use-business-directory";
+import { useQueryClient } from "@tanstack/react-query";
+import { useBusinessDirectory, type DirectoryBusinessSummary, type WorkspaceSummary } from "@/features/businesses/hooks/use-business-directory";
 
 interface BusinessContextValue {
   businesses: DirectoryBusinessSummary[];
   selectedBusinessId: string;
   selectedBusiness: DirectoryBusinessSummary;
   setSelectedBusinessId: (businessId: string) => void;
+  workspaces: WorkspaceSummary[];
+  selectedWorkspace: WorkspaceSummary | null;
+  selectedWorkspaceId: string;
+  setSelectedWorkspaceId: (workspaceId: string) => void;
   isLoading: boolean;
   isUnavailable: boolean;
   retryBusinessDirectory: () => void;
 }
 
 const BusinessContext = React.createContext<BusinessContextValue | null>(null);
+const ACTIVE_WORKSPACE_KEY = "ujumu_active_workspace";
 
 export function BusinessContextProvider({ children }: { children: React.ReactNode }) {
-  const { workspacesQuery, businessesQuery } = useBusinessDirectory();
+  const queryClient = useQueryClient();
+  const [selectedWorkspaceId, setSelectedWorkspaceIdState] = React.useState(() => localStorage.getItem(ACTIVE_WORKSPACE_KEY) ?? "");
+  const { workspaceId, activeWorkspace, workspacesQuery, businessesQuery } = useBusinessDirectory(selectedWorkspaceId);
+  const workspaces = workspacesQuery.data?.workspaces ?? [];
   const isDirectoryUnavailable = workspacesQuery.isError || businessesQuery.isError;
   const businesses = (businessesQuery.data ?? []).filter((business) => business.isActive);
-  const [selectedBusinessId, setSelectedBusinessId] = React.useState("");
+  const [selectedBusinessId, setSelectedBusinessIdState] = React.useState("");
 
   React.useEffect(() => {
-    if (!businesses.some((business) => business.id === selectedBusinessId)) {
-      setSelectedBusinessId(businesses[0]?.id ?? "");
+    if (!workspacesQuery.isSuccess) return;
+    if (!workspaces.length) {
+      setSelectedWorkspaceIdState("");
+      localStorage.removeItem(ACTIVE_WORKSPACE_KEY);
+      return;
     }
+    if (!workspaces.some((workspace) => workspace.id === selectedWorkspaceId)) {
+      setSelectedWorkspaceIdState(workspaces[0]!.id);
+    }
+  }, [workspaces, selectedWorkspaceId, workspacesQuery.isSuccess]);
+
+  const setSelectedWorkspaceId = React.useCallback((id: string) => {
+    if (!id) return;
+    localStorage.setItem(ACTIVE_WORKSPACE_KEY, id);
+    setSelectedWorkspaceIdState(id);
+    setSelectedBusinessIdState("");
+    void queryClient.invalidateQueries({ queryKey: ["businesses"] });
+    void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+  }, [queryClient]);
+
+  React.useEffect(() => {
+    if (selectedWorkspaceId && workspaces.some((workspace) => workspace.id === selectedWorkspaceId)) localStorage.setItem(ACTIVE_WORKSPACE_KEY, selectedWorkspaceId);
+  }, [selectedWorkspaceId, workspaces]);
+
+  React.useEffect(() => {
+    if (!businesses.some((business) => business.id === selectedBusinessId)) setSelectedBusinessIdState(businesses[0]?.id ?? "");
   }, [businesses, selectedBusinessId]);
 
   const selectedBusiness = React.useMemo(() => businesses.find((business) => business.id === selectedBusinessId) ?? {
@@ -33,23 +65,20 @@ export function BusinessContextProvider({ children }: { children: React.ReactNod
     unreconciledCount: 0,
     openExceptionsCount: 0,
     isActive: true,
-    workspaceId: "",
-    workspaceRole: "MEMBER" as const,
-  }, [businesses, isDirectoryUnavailable, selectedBusinessId]);
+    workspaceId: workspaceId,
+    workspaceRole: activeWorkspace?.role ?? "MEMBER",
+  }, [businesses, isDirectoryUnavailable, selectedBusinessId, workspaceId, activeWorkspace?.role]);
 
   const retryBusinessDirectory = React.useCallback(() => {
     void workspacesQuery.refetch();
     void businessesQuery.refetch();
   }, [workspacesQuery.refetch, businessesQuery.refetch]);
   const value = React.useMemo(() => ({
-    businesses,
-    selectedBusinessId,
-    selectedBusiness,
-    setSelectedBusinessId,
-    isLoading: workspacesQuery.isPending || (Boolean(workspacesQuery.data?.workspaces.length) && businessesQuery.isPending),
-    isUnavailable: isDirectoryUnavailable,
-    retryBusinessDirectory,
-  }), [businesses, selectedBusinessId, selectedBusiness, workspacesQuery.isPending, workspacesQuery.data?.workspaces.length, businessesQuery.isPending, isDirectoryUnavailable, retryBusinessDirectory]);
+    businesses, selectedBusinessId, selectedBusiness, setSelectedBusinessId: setSelectedBusinessIdState,
+    workspaces, selectedWorkspace: activeWorkspace, selectedWorkspaceId, setSelectedWorkspaceId,
+    isLoading: workspacesQuery.isPending || (Boolean(activeWorkspace) && businessesQuery.isPending),
+    isUnavailable: isDirectoryUnavailable, retryBusinessDirectory,
+  }), [businesses, selectedBusinessId, selectedBusiness, workspaces, activeWorkspace, selectedWorkspaceId, setSelectedWorkspaceId, workspacesQuery.isPending, businessesQuery.isPending, isDirectoryUnavailable, retryBusinessDirectory]);
 
   return <BusinessContext.Provider value={value}>{children}</BusinessContext.Provider>;
 }

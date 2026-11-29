@@ -19,7 +19,7 @@ export function createPostgresInvoiceImportsRepository(database: DatabaseClient)
             INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${input.userId}
             LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${input.userId}
             WHERE b.id = ${input.businessId} AND b.is_active = true
-              AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT')) LIMIT 1
+              AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT')) LIMIT 1
           `;
           if (!access) return null;
           const [batch] = await tx<InvoiceImportBatchRecord[]>`
@@ -43,7 +43,7 @@ export function createPostgresInvoiceImportsRepository(database: DatabaseClient)
       const [access] = await sql<{ id: string }[]>`
         SELECT b.id FROM businesses b INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
         LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
-        WHERE b.id = ${businessId} AND (wm.role = 'OWNER' OR bm.user_id IS NOT NULL) LIMIT 1
+        WHERE b.id = ${businessId} AND (wm.role IN ('OWNER', 'ADMIN') OR bm.user_id IS NOT NULL) LIMIT 1
       `;
       if (!access) return null;
       const rows = await sql<InvoiceImportBatchRecord[]>`
@@ -58,7 +58,7 @@ export function createPostgresInvoiceImportsRepository(database: DatabaseClient)
         FROM import_batches ib INNER JOIN businesses b ON b.id = ib.business_id
         INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
         LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
-        WHERE ib.business_id = ${businessId} AND ib.id = ${batchId} AND ib.import_type = 'INVOICES' AND (wm.role = 'OWNER' OR bm.user_id IS NOT NULL) LIMIT 1
+        WHERE ib.business_id = ${businessId} AND ib.id = ${batchId} AND ib.import_type = 'INVOICES' AND (wm.role IN ('OWNER', 'ADMIN') OR bm.user_id IS NOT NULL) LIMIT 1
       `;
       if (!batch) return null;
       const rows = await sql<Array<{ id: string; rowNumber: number; rawData: { values?: ImportCellValue[] }; normalizedData: NormalizedInvoiceImportRow | null; errorDetails: Array<{ code: string; message: string }> | null; status: string }>>`
@@ -75,7 +75,7 @@ export function createPostgresInvoiceImportsRepository(database: DatabaseClient)
         INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
         LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
         WHERE ib.business_id = ${businessId} AND ib.id = ${batchId} AND ib.import_type = 'INVOICES' AND ib.status IN ('UPLOADED', 'READY_FOR_CONFIRMATION') AND b.is_active = true
-          AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT')) LIMIT 1
+          AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT')) LIMIT 1
       `;
       if (!batch) return null;
       const rows = await sql<Array<{ id: string; rowNumber: number; rawData: { values?: ImportCellValue[] } }>>`
@@ -106,7 +106,7 @@ export function createPostgresInvoiceImportsRepository(database: DatabaseClient)
           INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${input.userId}
           LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${input.userId}
           WHERE ib.business_id = ${input.businessId} AND ib.id = ${input.batchId} AND ib.import_type = 'INVOICES'
-            AND ib.status IN ('UPLOADED', 'READY_FOR_CONFIRMATION') AND b.is_active = true AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+            AND ib.status IN ('UPLOADED', 'READY_FOR_CONFIRMATION') AND b.is_active = true AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
           FOR UPDATE OF ib
         `;
         if (!access) return null;
@@ -130,7 +130,7 @@ export function createPostgresInvoiceImportsRepository(database: DatabaseClient)
           INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
           LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
           WHERE ib.business_id = ${businessId} AND ib.id = ${batchId} AND ib.import_type = 'INVOICES' AND ib.status = 'READY_FOR_CONFIRMATION'
-            AND b.is_active = true AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT')) FOR UPDATE OF ib
+            AND b.is_active = true AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT')) FOR UPDATE OF ib
         `;
         if (!batch) return null;
         const rows = await tx<Array<{ id: string; rowNumber: number; normalizedData: NormalizedInvoiceImportRow }>>`
@@ -187,7 +187,7 @@ export function createPostgresInvoiceImportsRepository(database: DatabaseClient)
         const [batch] = await tx<InvoiceImportBatchRecord[]>`
           UPDATE import_batches ib SET status = 'CANCELLED'
           WHERE ib.business_id = ${businessId} AND ib.id = ${batchId} AND ib.import_type = 'INVOICES' AND ib.status IN ('UPLOADED', 'READY_FOR_CONFIRMATION')
-            AND EXISTS (SELECT 1 FROM businesses b INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId} LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId} WHERE b.id = ib.business_id AND b.is_active = true AND (wm.role = 'OWNER' OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT')))
+            AND EXISTS (SELECT 1 FROM businesses b INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId} LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId} WHERE b.id = ib.business_id AND b.is_active = true AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT')))
           RETURNING id, business_id AS "businessId", payment_account_id AS "paymentAccountId", uploaded_by AS "uploadedBy", import_type AS "importType", original_filename AS "originalFilename", storage_key AS "storageKey", file_hash AS "fileHash", file_size_bytes AS "fileSizeBytes", status, total_rows AS "totalRows", accepted_rows AS "acceptedRows", rejected_rows AS "rejectedRows", duplicate_rows AS "duplicateRows", possible_duplicate_rows AS "possibleDuplicateRows", source_headers AS "sourceHeaders", worksheet_name AS "worksheetName", column_mapping AS "columnMapping", created_at AS "createdAt", completed_at AS "completedAt"
         `;
         if (!batch) return null;

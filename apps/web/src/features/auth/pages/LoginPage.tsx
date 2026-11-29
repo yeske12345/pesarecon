@@ -2,7 +2,7 @@ import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,9 @@ type FormValues = z.infer<typeof schema>;
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedReturn = searchParams.get("returnTo");
+  const returnTo = requestedReturn?.startsWith("/") && !requestedReturn.startsWith("//") ? requestedReturn : "/workspace/setup";
   const { login } = useAuth();
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const {
@@ -29,7 +32,7 @@ export function LoginPage() {
     setSubmitError(null);
     try {
       await login(values);
-      navigate("/workspace/setup", { replace: true });
+      navigate(returnTo, { replace: true });
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "Unable to sign in.");
     }
@@ -67,7 +70,7 @@ export function LoginPage() {
           </CardContent>
         </Card>
         <p className="text-center text-sm text-muted-foreground">
-          New to Ujumu? <Link className="font-medium text-primary hover:underline" to="/register">Create an account</Link>
+          New to Ujumu? <Link className="font-medium text-primary hover:underline" to={`/register${requestedReturn ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`}>Create an account</Link>
         </p>
       </div>
     </main>

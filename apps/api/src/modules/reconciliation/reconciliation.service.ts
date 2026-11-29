@@ -17,13 +17,13 @@ export interface ReconciliationRepository {
   loadInput(input: { businessId: string; userId: string; period?: ReconciliationInput["period"] }): Promise<ReconciliationDataset | null>;
   findRunByIdempotencyKey(input: CreateReconciliationRunInput): Promise<ReconciliationRunDetail | null>;
   createRunWithResults(input: ReconciliationCreateRunInput): Promise<ReconciliationRunDetail | null>;
-  listRuns(businessId: string, userId: string): Promise<ReconciliationRunSummary[] | null>;
+  listRuns(businessId: string, userId: string, filters: { page: number; pageSize: number; startDate?: string; endDate?: string }): Promise<{ runs: ReconciliationRunSummary[]; total: number } | null>;
   findRun(businessId: string, runId: string, userId: string): Promise<ReconciliationRunDetail | null>;
 }
 
 export interface ReconciliationService {
   createRun(input: CreateReconciliationRunInput): Promise<ReconciliationRunDetail | null>;
-  listRuns(businessId: string, userId: string): Promise<ReconciliationRunSummary[] | null>;
+  listRuns(businessId: string, userId: string, filters: { page: number; pageSize: number; startDate?: string; endDate?: string }): Promise<{ runs: ReconciliationRunSummary[]; total: number } | null>;
   findRun(businessId: string, runId: string, userId: string): Promise<ReconciliationRunDetail | null>;
 }
 
@@ -45,7 +45,7 @@ export function createReconciliationService(repository: ReconciliationRepository
 
       return repository.createRunWithResults({ ...input, dataset, result });
     },
-    listRuns: (businessId, userId) => repository.listRuns(businessId, userId),
+    listRuns: (businessId, userId, filters) => repository.listRuns(businessId, userId, filters),
     findRun: (businessId, runId, userId) => repository.findRun(businessId, runId, userId),
   };
 }

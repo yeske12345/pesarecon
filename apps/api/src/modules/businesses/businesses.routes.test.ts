@@ -27,7 +27,7 @@ function setup() {
     async updateForUser(id, userId, changes) { const b = await this.findForUser(id, userId); if (!b) return null; Object.assign(b, changes); return b; },
     async archiveForUser(id, userId) { const b = await this.findForUser(id, userId); if (!b) return null; b.isActive = false; return b; },
     async restoreForUser(id, userId) { const b = await this.findForUser(id, userId); if (!b || b.isActive) return null; b.isActive = true; return b; },
-    async deleteEmptyForUser(id, userId) { const index = businesses.findIndex((b) => b.id === id && userId === "user-a"); if (index < 0) return false; const [removed] = businesses.splice(index, 1); for (let i = accounts.length - 1; i >= 0; i--) if (accounts[i]?.businessId === id) accounts.splice(i, 1); return Boolean(removed); },
+    async deleteEmptyForUser(id, userId) { const index = businesses.findIndex((b) => b.id === id && userId === "user-a" && !b.isActive); if (index < 0) return false; const [removed] = businesses.splice(index, 1); for (let i = accounts.length - 1; i >= 0; i--) if (accounts[i]?.businessId === id) accounts.splice(i, 1); return Boolean(removed); },
     async listPaymentAccounts(id, userId) { return await this.findForUser(id, userId) ? accounts.filter((a) => a.businessId === id) : null; },
     async createPaymentAccount(input) { if (!(await this.findForUser(input.businessId, input.userId))) return null; const a: PaymentAccountRecord = { id: randomUUID(), businessId: input.businessId, accountType: input.accountType, accountIdentifier: input.accountIdentifier, displayName: input.displayName ?? null, isActive: true, createdAt: new Date(), updatedAt: new Date() }; accounts.push(a); return a; },
     async updatePaymentAccount(input) { const a = accounts.find((x) => x.id === input.accountId && x.businessId === input.businessId); if (!a || input.userId !== "user-a") return null; Object.assign(a, input.changes); return a; },
@@ -120,6 +120,10 @@ describe("business and payment-account routes", () => {
     try {
       const created = await app.inject({ method: "POST", url: "/api/v1/workspaces/" + workspaceId + "/businesses", headers: { cookie: SESSION_COOKIE_NAME + "=a" }, payload: { name: "Empty Client To Delete" } });
       const businessId = created.json().data.business.id;
+      const activeDelete = await app.inject({ method: "DELETE", url: "/api/v1/businesses/" + businessId, headers: { cookie: SESSION_COOKIE_NAME + "=a" } });
+      expect(activeDelete.statusCode).toBe(404);
+      const archived = await app.inject({ method: "POST", url: "/api/v1/businesses/" + businessId + "/archive", headers: { cookie: SESSION_COOKIE_NAME + "=a" } });
+      expect(archived.statusCode).toBe(200);
       const deleted = await app.inject({ method: "DELETE", url: "/api/v1/businesses/" + businessId, headers: { cookie: SESSION_COOKIE_NAME + "=a" } });
       expect(deleted.statusCode).toBe(200);
       expect(deleted.json().data.deleted).toBe(true);

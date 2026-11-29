@@ -203,3 +203,14 @@
 - Final Chrome production-preview smoke: **19 checks passed, 0 failed** at 390px and 1365px, including primary page navigation, allocation/reversal dialogs, imported-reversal linking, exact-reference proposal allocation, horizontal overflow and mobile accessibility checks.
 - The API financial acceptance journey is automated end-to-end. The browser smoke verifies the financial dialogs and one proposal-allocation action, but does not yet automate all form submissions for partial/split allocation and reversal; this remains a browser-level B10 gate.
 - B10 still requires an independent security review, production-like HTTPS and session verification, a real deployment environment with TLS/secrets/storage/monitoring, remote CI on the release branch and pilot data/privacy/operator approval. No external client data or public launch is approved.
+
+
+## Multi-practice accounts and team access (2026-11-29)
+
+- One personal Ujumu login can now belong to multiple accounting-practice workspaces. The profile menu groups those practices and switches the active workspace without signing out. The active workspace selection persists per browser; client-business queries are scoped to that workspace.
+- Added **Add account** flows to create a separate practice or join an existing one through an invitation. Invitation tokens are random, stored only as SHA-256 hashes, bound to the invited email, expire after seven days, and can be revoked or accepted once. Invitees can sign in or register and are returned to the invitation after authentication.
+- Added workspace roles: **Owner**, **Admin** and **Member**. Owners retain ownership and can appoint admins. Admins can manage client operations and invite regular members but cannot remove the owner or appoint another admin. Client Admin, Accountant and Viewer permissions are assigned per client business, not globally. A practice Admin can access all clients; a Client Admin only administers the clients assigned to them.
+- Added Team & Access settings: member directory, client-level access summary, invitations, revoke, role changes and member removal. Membership and invitation changes are recorded in the audit log. Removing a member also removes their client-business memberships in that practice.
+- Workspace data remains isolated. Existing Acacia records stay in their current workspace; switching practices changes the client directory and does not move or duplicate financial data.
+- Invitation email delivery is not configured. Owners/admins create an invitation and share the one-time link themselves; the interface states this explicitly.
+- Added database migrations for workspace invitations, Admin role support and unique pending invitations. PostgreSQL integration tests cover invitation email binding, single-use tokens, assigned client roles, Admin access, role restrictions and team-directory assignments. Frontend tests cover account switching and authentication return paths.

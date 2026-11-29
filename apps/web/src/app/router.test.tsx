@@ -11,6 +11,10 @@ beforeEach(() => {
       data = { user: { id: "router-user", email: "router@example.test", fullName: "Router Test", isActive: true, createdAt: "2026-11-28T10:00:00.000Z" } };
     } else if (url.endsWith("/workspaces")) {
       data = { workspaces: [{ id: "router-workspace", name: "Router Practice", role: "OWNER", createdAt: "2026-11-28T10:00:00.000Z" }] };
+    } else if (url.includes("/members")) {
+      data = { members: [] };
+    } else if (url.includes("/invitations")) {
+      data = { invitations: [] };
     } else if (url.includes("/invoice-imports")) {
       data = { imports: [] };
     } else if (url.includes("/customers")) {
@@ -38,6 +42,7 @@ const pages = [
   { label: "Reconciliation", heading: "Reconciliation Workspace" },
   { label: "Exceptions", heading: "Exceptions Inbox" },
   { label: "Reports", heading: "Reconciliation Reports" },
+  { label: "Pricing", heading: "Plans that grow with your practice" },
   { label: "Settings", heading: "Workspace Settings" },
 ];
 
@@ -73,6 +78,11 @@ describe("application navigation", () => {
     expect(
       screen.getByRole("combobox", { name: "Select active client business" })
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Open account menu" }));
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Add account" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /Router Practice/ })).toBeInTheDocument();
   });
+
 });
