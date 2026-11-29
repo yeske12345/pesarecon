@@ -22,9 +22,9 @@ describe("reconciliation package purity", () => {
       "drizzle-orm",
       "postgres",
       "react",
-      "@pesarecon/api",
-      "@pesarecon/database",
-      "@pesarecon/shared",
+      "@ujumu/api",
+      "@ujumu/database",
+      "@ujumu/shared",
     ];
 
     const violations: string[] = [];
@@ -42,11 +42,9 @@ describe("reconciliation package purity", () => {
     expect(violations).toEqual([]);
   });
 
-  it("exposes only placeholder module statuses in this milestone", async () => {
+  it("exports the deterministic matching engine while keeping allocation logic deferred", async () => {
     const reconciliation = await import("./index.js");
-    expect(reconciliation.MATCHING_MODULE_STATUS).toBe("not_implemented");
+    expect(typeof reconciliation.reconcileTransactions).toBe("function");
     expect(reconciliation.ALLOCATION_MODULE_STATUS).toBe("not_implemented");
-    expect(reconciliation.CANDIDATES_MODULE_STATUS).toBe("not_implemented");
-    expect(reconciliation.RULES_MODULE_STATUS).toBe("not_implemented");
   });
 });

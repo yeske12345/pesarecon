@@ -45,6 +45,7 @@ describe("common schemas", () => {
     };
 
     expect(createClientBusinessSchema.safeParse(business).success).toBe(true);
+    expect(createClientBusinessSchema.safeParse({ name: "Business First, Account Later" }).success).toBe(true);
     expect(
       createClientBusinessSchema.safeParse({
         ...business,
@@ -69,7 +70,7 @@ describe("API schemas", () => {
   it("validates readiness payloads", () => {
     const result = readinessDataSchema.safeParse({
       status: "ok",
-      service: "PesaRecon",
+      service: "Ujumu",
       version: "0.1.0",
       environment: "test",
       timestamp: "2026-11-28T10:00:00.000Z",

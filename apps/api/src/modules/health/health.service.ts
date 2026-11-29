@@ -1,5 +1,5 @@
-import type { DatabaseClient } from "@pesarecon/database";
-import type { HealthCheckData, ReadinessData } from "@pesarecon/shared";
+import type { DatabaseClient } from "@ujumu/database";
+import type { HealthCheckData, ReadinessData } from "@ujumu/shared";
 import type { Env } from "../../config/env.js";
 
 export function buildLiveness(env: Env): HealthCheckData {

@@ -1,4 +1,4 @@
-import type { DatabaseClient } from "@pesarecon/database";
+import type { DatabaseClient } from "@ujumu/database";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { buildApp } from "./app.js";
@@ -7,7 +7,7 @@ import { parseQuery } from "./lib/validation.js";
 
 const testEnv = loadEnv({
   NODE_ENV: "test",
-  APP_NAME: "PesaRecon",
+  APP_NAME: "Ujumu",
   APP_VERSION: "0.1.0",
   LOG_LEVEL: "silent",
 });
@@ -36,12 +36,68 @@ describe("API foundation", () => {
       expect(response.json()).toMatchObject({
         data: {
           status: "ok",
-          service: "PesaRecon",
+          service: "Ujumu",
           version: "0.1.0",
           environment: "test",
         },
       });
       expect(response.headers["x-request-id"]).toBeDefined();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("rejects cross-origin state-changing requests across the API", async () => {
+    const app = await buildApp({ env: testEnv, database: null, logger: false });
+    app.post("/api/v1/test/csrf", async (_request, reply) => reply.code(204).send());
+    try {
+      const crossOrigin = await app.inject({
+        method: "POST",
+        url: "/api/v1/test/csrf",
+        headers: { origin: "https://attacker.example", "sec-fetch-site": "cross-site" },
+      });
+      expect(crossOrigin.statusCode).toBe(403);
+      expect(crossOrigin.json().error.code).toBe("FORBIDDEN");
+
+      const sameOrigin = await app.inject({
+        method: "POST",
+        url: "/api/v1/test/csrf",
+        headers: { origin: "http://localhost", host: "localhost", "sec-fetch-site": "same-origin" },
+      });
+      expect(sameOrigin.statusCode).toBe(204);
+
+      const nonBrowserClient = await app.inject({ method: "POST", url: "/api/v1/test/csrf" });
+      expect(nonBrowserClient.statusCode).toBe(204);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("mounts the authentication routes in the versioned API", async () => {
+    const app = await buildApp({ env: testEnv, database: null, logger: false });
+    try {
+      const response = await app.inject({
+        method: "GET",
+        url: "/api/v1/auth/me",
+      });
+
+      expect(response.statusCode).toBe(401);
+      expect(response.json().error.code).toBe("UNAUTHORIZED");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("mounts protected workspace routes in the versioned API", async () => {
+    const app = await buildApp({ env: testEnv, database: null, logger: false });
+    try {
+      const response = await app.inject({
+        method: "GET",
+        url: "/api/v1/workspaces",
+      });
+
+      expect(response.statusCode).toBe(401);
+      expect(response.json().error.code).toBe("UNAUTHORIZED");
     } finally {
       await app.close();
     }

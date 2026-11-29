@@ -18,7 +18,7 @@ export const apiErrorBodySchema = z.object({
 export const apiSuccessBodySchema = <T extends z.ZodTypeAny>(dataSchema: T) =>
   z.object({
     data: dataSchema,
-    meta: z.record(z.unknown()).optional(),
+    meta: z.record(z.string(), z.unknown()).optional(),
   });
 
 export const healthCheckDataSchema = z.object({

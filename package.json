@@ -1,5 +1,5 @@
 {
-  "name": "pesarecon",
+  "name": "ujumu",
   "version": "0.1.0",
   "private": true,
   "description": "An accountant-first, multi-client M-Pesa reconciliation platform",
@@ -10,20 +10,25 @@
   },
   "scripts": {
     "dev": "pnpm dev:web",
-    "dev:web": "pnpm --filter @pesarecon/shared build && pnpm --filter @pesarecon/web dev",
-    "dev:api": "pnpm --filter @pesarecon/api dev",
+    "dev:web": "pnpm --filter @ujumu/shared build && pnpm --filter @ujumu/web dev",
+    "dev:api": "pnpm --filter @ujumu/api dev",
     "build": "pnpm -r build",
-    "build:web": "pnpm --filter @pesarecon/shared build && pnpm --filter @pesarecon/web build",
-    "build:api": "pnpm --filter @pesarecon/api^... build && pnpm --filter @pesarecon/api build",
+    "build:web": "pnpm --filter @ujumu/shared build && pnpm --filter @ujumu/web build",
+    "build:api": "pnpm --filter @ujumu/api^... build && pnpm --filter @ujumu/api build",
     "typecheck": "pnpm -r typecheck",
-    "typecheck:api": "pnpm --filter @pesarecon/api typecheck",
-    "test": "pnpm -r test",
-    "test:api": "pnpm --filter @pesarecon/api test",
+    "typecheck:api": "pnpm --filter @ujumu/api typecheck",
+    "test": "pnpm -r --workspace-concurrency=1 test",
+    "test:api": "pnpm --filter @ujumu/api test",
     "lint": "pnpm -r lint",
     "clean": "pnpm -r clean",
-    "db:generate": "pnpm --filter @pesarecon/database db:generate",
-    "db:migrate": "pnpm --filter @pesarecon/database db:migrate",
-    "db:studio": "pnpm --filter @pesarecon/database db:studio",
-    "db:check": "pnpm --filter @pesarecon/database db:check"
+    "db:generate": "pnpm --filter @ujumu/database db:generate",
+    "db:migrate": "pnpm --filter @ujumu/database db:migrate",
+    "db:studio": "pnpm --filter @ujumu/database db:studio",
+    "db:check": "pnpm --filter @ujumu/database db:check",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose stop db",
+    "demo:seed": "node scripts/seed-demo.mjs",
+    "e2e:smoke": "node scripts/browser-smoke.mjs",
+    "e2e:financial": "node scripts/financial-acceptance.mjs"
   }
 }

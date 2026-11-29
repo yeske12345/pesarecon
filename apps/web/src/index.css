@@ -37,31 +37,31 @@
 }
 
 :root {
-  --background: #f5f7fa;
-  --foreground: #0f172a;
+  --background: #f3f7f4;
+  --foreground: #172820;
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #172820;
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #0f766e;
+  --popover-foreground: #172820;
+  --primary: #00a859;
   --primary-foreground: #ffffff;
-  --secondary: #eef2f6;
-  --secondary-foreground: #1e293b;
-  --muted: #f1f5f9;
-  --muted-foreground: #475569;
-  --accent: #f0fdfa;
-  --accent-foreground: #115e59;
-  --destructive: #be123c;
+  --secondary: #eaf2ed;
+  --secondary-foreground: #203b2d;
+  --muted: #f0f5f1;
+  --muted-foreground: #607168;
+  --accent: #e4f5eb;
+  --accent-foreground: #006b3c;
+  --destructive: #b4233d;
   --destructive-foreground: #ffffff;
-  --border: #dce3ec;
-  --input: #cbd5e1;
-  --ring: #0f766e;
+  --border: #dce7df;
+  --input: #c8d8cd;
+  --ring: #00a859;
 
-  --sidebar: #0e1a2b;
-  --sidebar-foreground: #e2e8f0;
-  --sidebar-muted: #94a3b8;
-  --sidebar-accent: #16273f;
-  --sidebar-border: #1e314d;
+  --sidebar: #102a22;
+  --sidebar-foreground: #e7f1eb;
+  --sidebar-muted: #9db3a5;
+  --sidebar-accent: #1b3a2e;
+  --sidebar-border: #284839;
 }
 
 @layer base {
@@ -69,14 +69,36 @@
     @apply border-border;
   }
 
+  html {
+    scroll-behavior: smooth;
+    background: var(--background);
+  }
+
   body {
     font-family: var(--font-sans);
     background-color: var(--background);
     color: var(--foreground);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    color: #064b2d;
+    background: #bce9ce;
+  }
+
+  :focus-visible {
+    outline-color: var(--ring);
   }
 }
 
 .font-financial {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* Quiet, branded scrollbar treatment for dense financial workspaces. */
+* {
+  scrollbar-color: #bdcec2 transparent;
+  scrollbar-width: thin;
 }

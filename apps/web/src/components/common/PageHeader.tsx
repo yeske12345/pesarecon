@@ -19,19 +19,19 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 border-b border-border/80 pb-4 sm:flex-row sm:items-center sm:justify-between",
+        "relative flex flex-col gap-4 border-b border-border/80 pb-5 sm:flex-row sm:items-end sm:justify-between",
         className
       )}
     >
       <div className="min-w-0 space-y-1">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+        <div className="mb-1 flex flex-wrap items-center gap-2.5">
+          <h1 className="text-[25px] font-semibold leading-tight tracking-[-0.035em] text-[#172820] sm:text-[28px]">
             {title}
           </h1>
           {badge}
         </div>
         {description ? (
-          <p className="text-sm text-muted-foreground">{description}</p>
+          <p className="mt-1 max-w-3xl text-[13px] leading-relaxed text-muted-foreground">{description}</p>
         ) : null}
       </div>
       {actions ? (

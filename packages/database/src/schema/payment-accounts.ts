@@ -1,4 +1,4 @@
-import type { PaymentAccountType } from "@pesarecon/shared";
+import type { PaymentAccountType } from "@ujumu/shared";
 import {
   boolean,
   index,

@@ -1,4 +1,4 @@
-export const SESSION_COOKIE_NAME = "pesarecon_session";
+export const SESSION_COOKIE_NAME = "ujumu_session";
 
 export interface SessionCookieOptions {
   secure: boolean;

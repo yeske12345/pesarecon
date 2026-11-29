@@ -4,6 +4,7 @@ import {
   ConflictError,
   ERROR_CODES,
   NotFoundError,
+  PayloadTooLargeError,
   ValidationError,
   isAppError,
   toApiErrorBody,
@@ -35,6 +36,8 @@ describe("AppError", () => {
   it("recognises known error types", () => {
     expect(isAppError(new NotFoundError())).toBe(true);
     expect(isAppError(new ConflictError())).toBe(true);
+    expect(isAppError(new PayloadTooLargeError())).toBe(true);
+    expect(new PayloadTooLargeError().statusCode).toBe(413);
     expect(isAppError(new Error("plain"))).toBe(false);
   });
 });

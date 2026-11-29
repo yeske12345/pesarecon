@@ -1,5 +1,5 @@
 {
-  "name": "@pesarecon/reconciliation",
+  "name": "@ujumu/reconciliation",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -20,7 +20,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "echo \"TypeScript strict checks cover @pesarecon/reconciliation\"",
+    "lint": "echo \"TypeScript strict checks cover @ujumu/reconciliation\"",
     "clean": "rm -rf dist"
   },
   "devDependencies": {

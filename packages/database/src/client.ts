@@ -1,8 +1,9 @@
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
+import postgres, { type ISql } from "postgres";
 import * as schema from "./schema/index.js";
 
 export type SqlClient = ReturnType<typeof postgres>;
+export type SqlExecutor = ISql;
 export type Database = PostgresJsDatabase<typeof schema>;
 
 export interface DatabaseConfig {

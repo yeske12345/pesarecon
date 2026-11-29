@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "import_batches_business_invoice_file_hash_unique" ON "import_batches" USING btree ("business_id","file_hash") WHERE "import_batches"."import_type" = 'INVOICES' AND "import_batches"."payment_account_id" IS NULL;

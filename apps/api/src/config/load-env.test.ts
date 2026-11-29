@@ -38,10 +38,10 @@ describe("env file loading", () => {
   });
 
   it("loads values without overriding existing process variables", () => {
-    const directory = mkdtempSync(join(tmpdir(), "pesarecon-env-"));
+    const directory = mkdtempSync(join(tmpdir(), "ujumu-env-"));
     createdDirectories.push(directory);
 
-    const key = `PESARECON_TEST_${Date.now()}`;
+    const key = `UJUMU_TEST_${Date.now()}`;
     const existingKey = `${key}_EXISTING`;
     createdKeys.push(key, existingKey);
 

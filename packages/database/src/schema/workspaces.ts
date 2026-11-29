@@ -1,4 +1,4 @@
-import type { BusinessMembershipRole, WorkspaceRole } from "@pesarecon/shared";
+import type { BusinessMembershipRole, WorkspaceRole } from "@ujumu/shared";
 import {
   boolean,
   char,

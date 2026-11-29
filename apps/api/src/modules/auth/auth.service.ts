@@ -1,4 +1,4 @@
-import { ConflictError } from "@pesarecon/shared";
+import { ConflictError } from "@ujumu/shared";
 import type { AuthContext, AuthSessionSummary, PublicUser } from "../../types/auth.js";
 import { UnauthorizedError } from "./auth.errors.js";
 import type { AuthRepository, AuthUserRecord } from "./auth.repository.js";

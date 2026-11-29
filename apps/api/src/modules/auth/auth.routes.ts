@@ -1,8 +1,10 @@
-import { ServiceUnavailableError } from "@pesarecon/shared";
+import { ServiceUnavailableError } from "@ujumu/shared";
 import type { FastifyInstance, FastifyPluginAsync } from "fastify";
 import { parseBody } from "../../lib/validation.js";
 import { createAuthenticateHook } from "../../plugins/authenticate.js";
 import { UnauthorizedError } from "./auth.errors.js";
+import { createAuthRateLimitHook } from "./auth.rate-limit.js";
+import { enforceSameOrigin } from "./auth.security.js";
 import { createPostgresAuthRepository, type AuthRepository } from "./auth.repository.js";
 import { loginBodySchema, registerBodySchema } from "./auth.schemas.js";
 import { createAuthService, type AuthService } from "./auth.service.js";
@@ -32,8 +34,10 @@ function resolveService(app: FastifyInstance, options: AuthRoutesOptions): AuthS
 const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, options = {}) => {
   const getService = () => resolveService(app, options);
   const authenticateHook = createAuthenticateHook(() => getService());
+  const rateLimitHook = createAuthRateLimitHook();
+  const mutationGuards = [enforceSameOrigin, rateLimitHook] as const;
 
-  app.post("/register", async (request, reply) => {
+  app.post("/register", { preHandler: [...mutationGuards] }, async (request, reply) => {
     const body = parseBody(registerBodySchema, request.body);
     const result = await getService().register(body);
     const isProduction = app.config.NODE_ENV === "production";
@@ -54,7 +58,7 @@ const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, options = 
     });
   });
 
-  app.post("/login", async (request, reply) => {
+  app.post("/login", { preHandler: [...mutationGuards] }, async (request, reply) => {
     const body = parseBody(loginBodySchema, request.body);
     const result = await getService().login(body);
     const isProduction = app.config.NODE_ENV === "production";
@@ -75,7 +79,7 @@ const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, options = 
     });
   });
 
-  app.post("/logout", { preHandler: [authenticateHook] }, async (request, reply) => {
+  app.post("/logout", { preHandler: [...mutationGuards, authenticateHook] }, async (request, reply) => {
     if (!request.auth) {
       throw new UnauthorizedError("Authentication required.");
     }

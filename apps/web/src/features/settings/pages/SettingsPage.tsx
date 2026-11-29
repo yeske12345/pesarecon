@@ -25,7 +25,8 @@ const workspaceSettingsSchema = z.object({
     .max(720, "Maximum window is 720 hours (30 days)."),
 });
 
-type WorkspaceSettingsInput = z.infer<typeof workspaceSettingsSchema>;
+type WorkspaceSettingsInput = z.output<typeof workspaceSettingsSchema>;
+type WorkspaceSettingsFormInput = z.input<typeof workspaceSettingsSchema>;
 
 export function SettingsPage() {
   const [savedMessage, setSavedMessage] = React.useState<string | null>(null);
@@ -34,7 +35,7 @@ export function SettingsPage() {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<WorkspaceSettingsInput>({
+  } = useForm<WorkspaceSettingsFormInput, unknown, WorkspaceSettingsInput>({
     resolver: zodResolver(workspaceSettingsSchema),
     defaultValues: {
       workspaceName: DEMO_WORKSPACE.name,

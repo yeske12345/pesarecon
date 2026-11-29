@@ -1,61 +1,61 @@
 import * as React from "react";
-import type { ClientBusinessSummary } from "@pesarecon/shared";
-import { DEMO_BUSINESSES } from "@/lib/demo-data";
+import { useBusinessDirectory, type DirectoryBusinessSummary } from "@/features/businesses/hooks/use-business-directory";
 
 interface BusinessContextValue {
-  businesses: ClientBusinessSummary[];
+  businesses: DirectoryBusinessSummary[];
   selectedBusinessId: string;
-  selectedBusiness: ClientBusinessSummary;
+  selectedBusiness: DirectoryBusinessSummary;
   setSelectedBusinessId: (businessId: string) => void;
-  addDemoBusiness: (business: ClientBusinessSummary) => void;
+  isLoading: boolean;
+  isUnavailable: boolean;
+  retryBusinessDirectory: () => void;
 }
 
 const BusinessContext = React.createContext<BusinessContextValue | null>(null);
 
 export function BusinessContextProvider({ children }: { children: React.ReactNode }) {
-  const [businesses, setBusinesses] = React.useState<ClientBusinessSummary[]>(DEMO_BUSINESSES);
-  const [selectedBusinessId, setSelectedBusinessId] = React.useState<string>(
-    DEMO_BUSINESSES[0]?.id ?? ""
-  );
+  const { workspacesQuery, businessesQuery } = useBusinessDirectory();
+  const isDirectoryUnavailable = workspacesQuery.isError || businessesQuery.isError;
+  const businesses = (businessesQuery.data ?? []).filter((business) => business.isActive);
+  const [selectedBusinessId, setSelectedBusinessId] = React.useState("");
 
-  const selectedBusiness = React.useMemo(() => {
-    return (
-      businesses.find((b) => b.id === selectedBusinessId) ??
-      businesses[0] ?? {
-        id: "none",
-        name: "No Business Selected",
-        currency: "KES" as const,
-        paymentAccountsCount: 0,
-        unreconciledCount: 0,
-        openExceptionsCount: 0,
-        isActive: true,
-      }
-    );
+  React.useEffect(() => {
+    if (!businesses.some((business) => business.id === selectedBusinessId)) {
+      setSelectedBusinessId(businesses[0]?.id ?? "");
+    }
   }, [businesses, selectedBusinessId]);
 
-  const addDemoBusiness = React.useCallback((business: ClientBusinessSummary) => {
-    setBusinesses((prev) => [business, ...prev]);
-    setSelectedBusinessId(business.id);
-  }, []);
+  const selectedBusiness = React.useMemo(() => businesses.find((business) => business.id === selectedBusinessId) ?? {
+    id: "none",
+    name: isDirectoryUnavailable ? "Businesses Unavailable" : "No Business Selected",
+    currency: "KES" as const,
+    paymentAccountsCount: 0,
+    unreconciledCount: 0,
+    openExceptionsCount: 0,
+    isActive: true,
+    workspaceId: "",
+    workspaceRole: "MEMBER" as const,
+  }, [businesses, isDirectoryUnavailable, selectedBusinessId]);
 
-  const value = React.useMemo(
-    () => ({
-      businesses,
-      selectedBusinessId,
-      selectedBusiness,
-      setSelectedBusinessId,
-      addDemoBusiness,
-    }),
-    [businesses, selectedBusinessId, selectedBusiness, addDemoBusiness]
-  );
+  const retryBusinessDirectory = React.useCallback(() => {
+    void workspacesQuery.refetch();
+    void businessesQuery.refetch();
+  }, [workspacesQuery.refetch, businessesQuery.refetch]);
+  const value = React.useMemo(() => ({
+    businesses,
+    selectedBusinessId,
+    selectedBusiness,
+    setSelectedBusinessId,
+    isLoading: workspacesQuery.isPending || (Boolean(workspacesQuery.data?.workspaces.length) && businessesQuery.isPending),
+    isUnavailable: isDirectoryUnavailable,
+    retryBusinessDirectory,
+  }), [businesses, selectedBusinessId, selectedBusiness, workspacesQuery.isPending, workspacesQuery.data?.workspaces.length, businessesQuery.isPending, isDirectoryUnavailable, retryBusinessDirectory]);
 
   return <BusinessContext.Provider value={value}>{children}</BusinessContext.Provider>;
 }
 
 export function useBusinessContext(): BusinessContextValue {
-  const ctx = React.useContext(BusinessContext);
-  if (!ctx) {
-    throw new Error("useBusinessContext must be used inside BusinessContextProvider");
-  }
-  return ctx;
+  const context = React.useContext(BusinessContext);
+  if (!context) throw new Error("useBusinessContext must be used inside BusinessContextProvider");
+  return context;
 }

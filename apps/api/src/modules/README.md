@@ -18,10 +18,14 @@ Backend features are organised as modules inside the modular monolith.
 6. **Business isolation.** Never trust a `businessId` supplied by the browser
    without verifying the authenticated user's workspace/business membership.
 
-## Planned modules
+## Implemented modules
 
-`identity`, `workspaces`, `businesses`, `payment-accounts`, `imports`,
-`transactions`, `invoices`, `reconciliation`, `exceptions`, `reporting`,
-`audit`.
+`health`, `auth`, `workspaces`, `businesses`, `imports`, `invoices` (customers
+and invoice imports), `reconciliation`, `financial-operations`, `exceptions`,
+`ledger` and `reports` are implemented. Audit events are written by the owning
+business modules and exported through the reports module.
 
-Only `health` is implemented in this foundation milestone.
+Business-facing repositories verify workspace or business membership before
+returning records. Financial operations use integer minor units, transaction
+locks, idempotency keys and append-only reversal/audit records. Report exports
+are read-only, business-scoped and generated on demand.

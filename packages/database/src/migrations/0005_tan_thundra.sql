@@ -1,0 +1,2 @@
+DROP INDEX "invoices_business_id_invoice_number_unique";--> statement-breakpoint
+CREATE UNIQUE INDEX "invoices_business_id_invoice_number_normalized_unique" ON "invoices" USING btree ("business_id",lower(btrim("invoice_number")));

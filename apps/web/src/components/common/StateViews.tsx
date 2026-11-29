@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Link } from "react-router-dom";
 import { AlertCircle, Inbox, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -63,6 +64,24 @@ interface ErrorStateProps {
   description?: string;
   onRetry?: () => void;
   className?: string;
+}
+
+export function BusinessRequiredState({
+  title = "Add your first client business",
+  description = "This area works with records belonging to a client business. Add a client business first, then return here.",
+}: { title?: string; description?: string }) {
+  return (
+    <EmptyState
+      title={title}
+      description={description}
+      icon={<Inbox className="h-5 w-5" aria-hidden="true" />}
+      action={(
+        <Button asChild size="sm">
+          <Link to="/businesses">Go to Client Businesses</Link>
+        </Button>
+      )}
+    />
+  );
 }
 
 export function ErrorState({

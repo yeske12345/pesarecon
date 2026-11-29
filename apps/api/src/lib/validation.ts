@@ -1,4 +1,4 @@
-import { ValidationError } from "@pesarecon/shared";
+import { ValidationError } from "@ujumu/shared";
 import { z, type ZodError, type ZodTypeAny } from "zod";
 
 export interface ValidationIssue {

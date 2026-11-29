@@ -1,0 +1,1 @@
+ALTER TABLE "import_batches" ADD COLUMN "possible_duplicate_rows" integer DEFAULT 0 NOT NULL;

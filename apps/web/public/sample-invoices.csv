@@ -1,0 +1,4 @@
+Invoice Number,Customer Name,Amount Due,Issue Date,Due Date,Payment Reference,Description
+SAMPLE-INV-001,Sample Customer One,10000.00,2026-11-01,2026-11-30,ORDER-001,Sample unpaid invoice
+SAMPLE-INV-002,Sample Customer Two,5000.00,2026-11-05,2026-12-05,ORDER-002,Sample partial payment invoice
+SAMPLE-INV-003,Sample Customer Three,2500.50,2026-11-10,2026-12-10,,Sample support invoice

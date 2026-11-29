@@ -1,33 +1,71 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import * as React from "react";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { BusinessesPage } from "@/features/businesses/pages/BusinessesPage";
-import { DashboardPage } from "@/features/dashboard/pages/DashboardPage";
-import { ExceptionsPage } from "@/features/exceptions/pages/ExceptionsPage";
-import { ImportsPage } from "@/features/imports/pages/ImportsPage";
-import { InvoicesPage } from "@/features/invoices/pages/InvoicesPage";
-import { ReconciliationPage } from "@/features/reconciliation/pages/ReconciliationPage";
-import { ReportsPage } from "@/features/reports/pages/ReportsPage";
-import { SettingsPage } from "@/features/settings/pages/SettingsPage";
-import { TransactionsPage } from "@/features/transactions/pages/TransactionsPage";
+import { useAuth } from "@/features/auth/auth-context";
+
+const LoginPage = React.lazy(() => import("@/features/auth/pages/LoginPage").then((module) => ({ default: module.LoginPage })));
+const RegisterPage = React.lazy(() => import("@/features/auth/pages/RegisterPage").then((module) => ({ default: module.RegisterPage })));
+const WorkspaceSetupPage = React.lazy(() => import("@/features/workspaces/pages/WorkspaceSetupPage").then((module) => ({ default: module.WorkspaceSetupPage })));
+const BusinessesPage = React.lazy(() => import("@/features/businesses/pages/BusinessesPage").then((module) => ({ default: module.BusinessesPage })));
+const CustomersPage = React.lazy(() => import("@/features/customers/pages/CustomersPage").then((module) => ({ default: module.CustomersPage })));
+const DashboardPage = React.lazy(() => import("@/features/dashboard/pages/DashboardPage").then((module) => ({ default: module.DashboardPage })));
+const ExceptionsPage = React.lazy(() => import("@/features/exceptions/pages/ExceptionsPage").then((module) => ({ default: module.ExceptionsPage })));
+const ImportsPage = React.lazy(() => import("@/features/imports/pages/ImportsPage").then((module) => ({ default: module.ImportsPage })));
+const InvoicesPage = React.lazy(() => import("@/features/invoices/pages/InvoicesPage").then((module) => ({ default: module.InvoicesPage })));
+const ReconciliationPage = React.lazy(() => import("@/features/reconciliation/pages/ReconciliationPage").then((module) => ({ default: module.ReconciliationPage })));
+const ReportsPage = React.lazy(() => import("@/features/reports/pages/ReportsPage").then((module) => ({ default: module.ReportsPage })));
+const SettingsPage = React.lazy(() => import("@/features/settings/pages/SettingsPage").then((module) => ({ default: module.SettingsPage })));
+const TransactionsPage = React.lazy(() => import("@/features/transactions/pages/TransactionsPage").then((module) => ({ default: module.TransactionsPage })));
+
+function PageLoadingFallback() {
+  return (
+    <main className="flex min-h-screen items-center justify-center px-4 text-sm text-muted-foreground" role="status" aria-live="polite">
+      Loading page...
+    </main>
+  );
+}
+
+function RequireAuth() {
+  const { user, isLoading, error } = useAuth();
+  if (isLoading) return <main className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">Checking your session...</main>;
+  if (error) return <main className="flex min-h-screen items-center justify-center px-4"><p role="alert" className="text-sm text-destructive">{error.message}</p></main>;
+  return user ? <Outlet /> : <Navigate to="/login" replace />;
+}
+
+function PublicOnly() {
+  const { user, isLoading } = useAuth();
+  if (isLoading) return <main className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">Checking your session...</main>;
+  return user ? <Navigate to="/workspace/setup" replace /> : <Outlet />;
+}
 
 export function AppRouter() {
   return (
     <BrowserRouter>
-      <AppLayout>
+      <React.Suspense fallback={<PageLoadingFallback />}>
         <Routes>
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/businesses" element={<BusinessesPage />} />
-          <Route path="/transactions" element={<TransactionsPage />} />
-          <Route path="/imports" element={<ImportsPage />} />
-          <Route path="/invoices" element={<InvoicesPage />} />
-          <Route path="/reconciliation" element={<ReconciliationPage />} />
-          <Route path="/exceptions" element={<ExceptionsPage />} />
-          <Route path="/reports" element={<ReportsPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
+          <Route element={<PublicOnly />}>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+          </Route>
+          <Route element={<RequireAuth />}>
+            <Route path="/workspace/setup" element={<WorkspaceSetupPage />} />
+            <Route element={<AppLayout><Outlet /></AppLayout>}>
+              <Route path="/" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/businesses" element={<BusinessesPage />} />
+              <Route path="/transactions" element={<TransactionsPage />} />
+              <Route path="/imports" element={<ImportsPage />} />
+              <Route path="/customers" element={<CustomersPage />} />
+              <Route path="/invoices" element={<InvoicesPage />} />
+              <Route path="/reconciliation" element={<ReconciliationPage />} />
+              <Route path="/exceptions" element={<ExceptionsPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+            </Route>
+          </Route>
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
-      </AppLayout>
+      </React.Suspense>
     </BrowserRouter>
   );
 }

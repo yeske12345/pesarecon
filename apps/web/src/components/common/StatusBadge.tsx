@@ -3,7 +3,7 @@ import type {
   InvoiceStatus,
   PaymentAccountType,
   TransactionReconciliationStatus,
-} from "@pesarecon/shared";
+} from "@ujumu/shared";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 
 const transactionStatusConfig: Record<
@@ -15,6 +15,11 @@ const transactionStatusConfig: Record<
   SUGGESTED: { label: "Suggested Match", variant: "demo" },
   UNMATCHED: { label: "Unmatched", variant: "danger" },
   REVERSED: { label: "Reversed", variant: "neutral" },
+  PARTIALLY_REVERSED: { label: "Partly reversed", variant: "warning" },
+  REVERSAL_REVIEW: { label: "Needs linking", variant: "warning" },
+  OUTGOING: { label: "Outgoing", variant: "neutral" },
+  NOT_ALLOCATABLE: { label: "Not allocatable", variant: "neutral" },
+  LINKED_REVERSAL: { label: "Linked reversal", variant: "neutral" },
 };
 
 const invoiceStatusConfig: Record<

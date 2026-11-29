@@ -4,14 +4,14 @@ import {
   minorUnitsFromJson,
   TRANSACTION_RECONCILIATION_STATUSES,
   type TransactionReconciliationStatus,
-} from "@pesarecon/shared";
+} from "@ujumu/shared";
 import { Search } from "lucide-react";
-import { DemoNotice } from "@/components/common/DemoNotice";
 import { PageHeader } from "@/components/common/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
+import { BusinessRequiredState, EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { TransactionStatusBadge } from "@/components/common/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -29,31 +29,68 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useBusinessContext } from "@/hooks/use-business-context";
-import { useTransactions } from "../hooks/use-transactions";
+import { useTransactions, type TransactionRecord } from "../hooks/use-transactions";
+import { useInvoices } from "@/features/invoices/hooks/use-invoices";
+import { ManualAllocationDialog } from "../components/ManualAllocationDialog";
+import { LinkReversalDialog } from "../components/LinkReversalDialog";
+
+
+function formatKenyanDateTime(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "Date unavailable";
+  return new Intl.DateTimeFormat("en-KE", {
+    timeZone: "Africa/Nairobi", day: "2-digit", month: "short", year: "numeric",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).format(date);
+}
+
+function transactionTypeLabel(type: TransactionRecord["transactionType"], direction: TransactionRecord["direction"]): string {
+  if (type === "REVERSAL") return "Reversal";
+  if (type === "REFUND") return "Refund";
+  if (type === "PAYMENT") return direction === "DEBIT" ? "Payment debit" : "Customer payment";
+  return direction === "DEBIT" ? "Withdrawal / debit" : "Other credit";
+}
+
+const transactionStatusLabels: Record<TransactionReconciliationStatus, string> = {
+  MATCHED: "Matched",
+  PARTIALLY_ALLOCATED: "Partially allocated",
+  SUGGESTED: "Suggested match",
+  UNMATCHED: "Unmatched",
+  REVERSED: "Reversed",
+  PARTIALLY_REVERSED: "Partly reversed",
+  REVERSAL_REVIEW: "Needs linking",
+  OUTGOING: "Outgoing",
+  NOT_ALLOCATABLE: "Not allocatable",
+  LINKED_REVERSAL: "Linked reversal",
+};
 
 export function TransactionsPage() {
-  const { selectedBusiness, selectedBusinessId } = useBusinessContext();
+  const { selectedBusiness, selectedBusinessId, isLoading: isBusinessLoading, isUnavailable, retryBusinessDirectory } = useBusinessContext();
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] =
     React.useState<TransactionReconciliationStatus | "ALL">("ALL");
+  const [page, setPage] = React.useState(1);
+  const [allocationTransaction, setAllocationTransaction] = React.useState<TransactionRecord | null>(null);
+  const [reversalTransaction, setReversalTransaction] = React.useState<TransactionRecord | null>(null);
+  const pageSize = 25;
 
   const { data: transactions, isPending, isError, refetch } = useTransactions(
     selectedBusinessId,
     search,
-    statusFilter
+    statusFilter,
+    page,
+    pageSize
   );
+  const invoicesQuery = useInvoices(selectedBusinessId, "", "ALL");
+  const originalTransactionsQuery = useTransactions(selectedBusinessId, "", "ALL", 1, 100);
+  const canManage = selectedBusiness.accessRole !== "VIEWER";
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="M-Pesa Transactions"
-        description={`Normalized payment records for ${selectedBusiness.name}`}
-        badge={<Badge variant="demo">Demo Ledger</Badge>}
-      />
-
-      <DemoNotice
-        compact
-        description="Imported transactions below are synthetic preview records. Original source rows and duplicate fingerprints will be stored in PostgreSQL in Milestones M1 and M4."
+        description={`Incoming payments, withdrawals and reversals for ${selectedBusiness.name}`}
+        badge={<Badge variant="neutral">Live Ledger</Badge>}
       />
 
       <Card>
@@ -67,7 +104,7 @@ export function TransactionsPage() {
               aria-label="Search transactions by receipt, payer, or reference"
               placeholder="Search receipt code, payer, or reference..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               className="pl-9"
             />
           </div>
@@ -75,9 +112,10 @@ export function TransactionsPage() {
           <div className="w-full sm:w-52">
             <Select
               value={statusFilter}
-              onValueChange={(value) =>
-                setStatusFilter(value as TransactionReconciliationStatus | "ALL")
-              }
+              onValueChange={(value) => {
+                setStatusFilter(value as TransactionReconciliationStatus | "ALL");
+                setPage(1);
+              }}
             >
               <SelectTrigger aria-label="Filter by match status">
                 <SelectValue placeholder="All statuses" />
@@ -86,7 +124,7 @@ export function TransactionsPage() {
                 <SelectItem value="ALL">All Statuses</SelectItem>
                 {TRANSACTION_RECONCILIATION_STATUSES.map((status) => (
                   <SelectItem key={status} value={status}>
-                    {status.replace(/_/g, " ")}
+                    {transactionStatusLabels[status]}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -95,14 +133,20 @@ export function TransactionsPage() {
         </CardContent>
       </Card>
 
-      {isPending ? (
-        <LoadingState label="Loading demonstration transactions..." />
+      {isBusinessLoading ? (
+        <LoadingState label="Loading client businesses..." />
+      ) : isUnavailable ? (
+        <ErrorState title="Unable to load client businesses" description="The business directory could not be retrieved. No demonstration records are substituted." onRetry={retryBusinessDirectory} />
+      ) : !selectedBusinessId ? (
+        <BusinessRequiredState title="Add a client business to view transaction history" description="Transactions are recorded against a client business. Add a client business and import its M-Pesa statement to populate this ledger." />
+      ) : isPending ? (
+        <LoadingState label="Loading transactions..." />
       ) : isError || !transactions ? (
         <ErrorState onRetry={() => void refetch()} />
-      ) : transactions.length === 0 ? (
+      ) : transactions.items.length === 0 ? (
         <EmptyState
           title="No matching transactions"
-          description="Adjust your search query or status filter, or switch client businesses to inspect other demonstration records."
+          description="Adjust your search or status filter, or import a statement for this business."
         />
       ) : (
         <Card>
@@ -111,24 +155,30 @@ export function TransactionsPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Receipt & Time</TableHead>
+                  <TableHead>Type</TableHead>
                   <TableHead>Payment Account</TableHead>
                   <TableHead>Payer</TableHead>
                   <TableHead>Reference</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead className="text-right">Unallocated</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead>Source</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {transactions.map((tx) => (
+                {transactions.items.map((tx) => (
                   <TableRow key={tx.id}>
                     <TableCell>
-                      <div className="font-financial text-xs font-medium text-foreground">
+                      <div className="font-financial text-xs font-semibold text-foreground">
                         {tx.receiptCode}
                       </div>
                       <div className="text-[11px] text-muted-foreground">
-                        {tx.occurredAt}
+                        {formatKenyanDateTime(tx.occurredAt)} EAT
                       </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="neutral">{transactionTypeLabel(tx.transactionType, tx.direction)}</Badge>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {tx.accountLabel}
@@ -155,13 +205,48 @@ export function TransactionsPage() {
                     <TableCell>
                       <TransactionStatusBadge status={tx.status} />
                     </TableCell>
+                    <TableCell className="max-w-40 truncate text-xs text-muted-foreground" title={tx.sourceFilename ?? "Manual or unknown source"}>
+                      {tx.sourceFilename ? `${tx.sourceFilename}${tx.sourceRowNumber ? ` · row ${tx.sourceRowNumber}` : ""}` : "Not imported"}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {canManage && tx.transactionType === "PAYMENT" && tx.direction === "CREDIT" && BigInt(tx.unallocatedMinor) > 0n ? (
+                        <Button size="sm" variant="outline" onClick={() => setAllocationTransaction(tx)}>Allocate</Button>
+                      ) : (tx.transactionType === "REVERSAL" || tx.transactionType === "REFUND") && tx.direction === "DEBIT" && tx.reversalOfTransactionId ? (
+                        <Badge variant="neutral">Linked</Badge>
+                      ) : canManage && (tx.transactionType === "REVERSAL" || tx.transactionType === "REFUND") && tx.direction === "DEBIT" ? (
+                        <Button size="sm" variant="outline" onClick={() => setReversalTransaction(tx)}>Link payment</Button>
+                      ) : <span className="text-xs text-muted-foreground">—</span>}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </CardContent>
+          <div className="flex flex-col gap-3 border-t border-border/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-muted-foreground">{transactions.total.toLocaleString()} transactions · Page {transactions.page} of {Math.max(1, Math.ceil(transactions.total / transactions.pageSize))}</p>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</Button>
+              <Button variant="outline" size="sm" disabled={page >= Math.ceil(transactions.total / transactions.pageSize)} onClick={() => setPage((value) => value + 1)}>Next</Button>
+            </div>
+          </div>
         </Card>
       )}
+      <ManualAllocationDialog
+        open={Boolean(allocationTransaction)}
+        onOpenChange={(open) => { if (!open) setAllocationTransaction(null); }}
+        businessId={selectedBusinessId}
+        transaction={allocationTransaction}
+        invoices={invoicesQuery.data ?? []}
+        invoicesLoading={invoicesQuery.isPending}
+      />
+      <LinkReversalDialog
+        open={Boolean(reversalTransaction)}
+        onOpenChange={(open) => { if (!open) setReversalTransaction(null); }}
+        businessId={selectedBusinessId}
+        reversalTransaction={reversalTransaction}
+        originalTransactions={originalTransactionsQuery.data?.items ?? []}
+        transactionsLoading={originalTransactionsQuery.isPending}
+      />
     </div>
   );
 }

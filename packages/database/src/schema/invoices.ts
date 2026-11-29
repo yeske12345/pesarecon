@@ -1,4 +1,4 @@
-import type { InvoiceStatus } from "@pesarecon/shared";
+import type { InvoiceStatus } from "@ujumu/shared";
 import { sql } from "drizzle-orm";
 import {
   char,
@@ -26,6 +26,9 @@ export const invoices = pgTable(
       .notNull()
       .references(() => businesses.id, { onDelete: "restrict" }),
     customerId: uuid("customer_id"),
+    customerName: varchar("customer_name", { length: 255 }),
+    customerPhone: varchar("customer_phone", { length: 50 }),
+    customerEmail: varchar("customer_email", { length: 255 }),
     importRowId: uuid("import_row_id"),
     invoiceNumber: varchar("invoice_number", { length: 100 }).notNull(),
     amountDueMinor: moneyMinorColumn("amount_due_minor"),
@@ -40,9 +43,9 @@ export const invoices = pgTable(
   },
   (table) => [
     unique("invoices_business_id_id_unique").on(table.businessId, table.id),
-    uniqueIndex("invoices_business_id_invoice_number_unique").on(
+    uniqueIndex("invoices_business_id_invoice_number_normalized_unique").on(
       table.businessId,
-      table.invoiceNumber
+      sql`lower(btrim(${table.invoiceNumber}))`
     ),
     uniqueIndex("invoices_import_row_id_unique").on(table.importRowId),
     foreignKey({
@@ -62,6 +65,9 @@ export const invoices = pgTable(
       table.businessId,
       table.paymentReference
     ),
+    uniqueIndex("invoices_business_id_payment_reference_unique")
+      .on(table.businessId, sql`lower(btrim(${table.paymentReference}))`)
+      .where(sql`${table.paymentReference} IS NOT NULL`),
   ]
 );
 

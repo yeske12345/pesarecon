@@ -1,4 +1,5 @@
-import type { ExceptionStatus, ExceptionType } from "@pesarecon/shared";
+import type { ExceptionStatus, ExceptionType } from "@ujumu/shared";
+import { sql } from "drizzle-orm";
 import {
   foreignKey,
   index,
@@ -6,6 +7,7 @@ import {
   text,
   uuid,
   varchar,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import {
   createdAtColumn,
@@ -65,6 +67,8 @@ export const exceptions = pgTable(
       table.status,
       table.createdAt
     ),
+    uniqueIndex("exceptions_active_transaction_type_unique").on(table.businessId, table.transactionId, table.exceptionType).where(sql`${table.transactionId} IS NOT NULL AND ${table.status} IN ('OPEN', 'IN_REVIEW')`),
+    uniqueIndex("exceptions_active_invoice_type_unique").on(table.businessId, table.invoiceId, table.exceptionType).where(sql`${table.invoiceId} IS NOT NULL AND ${table.status} IN ('OPEN', 'IN_REVIEW')`),
   ]
 );
 

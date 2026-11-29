@@ -1,18 +1,33 @@
 import { useQuery } from "@tanstack/react-query";
-import type { PaymentAccountSummary } from "@pesarecon/shared";
-import { DEMO_PAYMENT_ACCOUNTS } from "@/lib/demo-data";
+import type { PaymentAccountSummary } from "@ujumu/shared";
+import { apiRequest } from "@/lib/api-client";
 
-export function usePaymentAccounts(
-  businessId: string,
-  extraAccounts: PaymentAccountSummary[]
-) {
+interface PaymentAccountRecord {
+  id: string;
+  businessId: string;
+  accountType: PaymentAccountSummary["type"];
+  accountIdentifier: string;
+  displayName: string | null;
+  isActive: boolean;
+}
+
+export function usePaymentAccounts(businessId: string) {
   return useQuery({
-    queryKey: ["payment-accounts", businessId, extraAccounts.length],
+    queryKey: ["payment-accounts", businessId],
     queryFn: async () => {
-      return [...DEMO_PAYMENT_ACCOUNTS, ...extraAccounts].filter(
-        (account) => account.businessId === businessId
+      const result = await apiRequest<{ paymentAccounts: PaymentAccountRecord[] }>(
+        `/businesses/${businessId}/payment-accounts`
       );
+      return result.paymentAccounts.map<PaymentAccountSummary>((account) => ({
+        id: account.id,
+        businessId: account.businessId,
+        label: account.displayName ?? account.accountIdentifier,
+        type: account.accountType,
+        identifier: account.accountIdentifier,
+        isActive: account.isActive,
+      }));
     },
     enabled: Boolean(businessId),
+    retry: false,
   });
 }

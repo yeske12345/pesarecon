@@ -1,10 +1,10 @@
-# PesaRecon
+# Ujumu
 
 **An accountant-first payment reconciliation workspace for Kenyan businesses.**
 
-PesaRecon helps accountants and bookkeepers reconcile M-Pesa payments against business invoices, identify discrepancies, and maintain traceable financial records across multiple client businesses.
+Ujumu helps accountants and bookkeepers reconcile M-Pesa payments against business invoices, identify discrepancies, and maintain traceable financial records across multiple client businesses.
 
-> **Development status:** Foundation integration. Product workflows are not yet implemented and the system is not production-ready.
+> **Development status:** B0–B9 implementation is complete; B10 release hardening is in progress. The local beta includes multi-business workspaces, M-Pesa and invoice imports, deterministic reconciliation, allocations/reversals, exception review and CSV/XLSX reports. It is not deployed or approved for external client data.
 
 ---
 
@@ -22,11 +22,11 @@ Common problems include:
 - Reversed or refunded transactions.
 - Unmatched payments and outstanding invoices.
 
-PesaRecon aims to make these discrepancies easier to identify and resolve.
+Ujumu aims to make these discrepancies easier to identify and resolve.
 
 ## 2. Product Approach
 
-PesaRecon is designed primarily for accountants and bookkeepers managing multiple client businesses.
+Ujumu is designed primarily for accountants and bookkeepers managing multiple client businesses.
 
 Its core workflow:
 
@@ -99,15 +99,15 @@ These features may be evaluated after the initial product is validated.
 | ORM | Drizzle ORM |
 | Database | PostgreSQL |
 | Package manager | pnpm |
-| CSV processing | Papa Parse |
+| CSV processing | csv-parse |
 | XLSX processing | ExcelJS |
 | Unit testing | Vitest |
-| E2E testing | Playwright (planned; not configured yet) |
+| Browser smoke | Chrome DevTools Protocol script (local production-build and responsive checks) |
 | API testing | Fastify inject |
 
 ## 5. Architecture
 
-PesaRecon uses a modular monolith architecture.
+Ujumu uses a modular monolith architecture.
 
 The application consists of:
 
@@ -126,7 +126,7 @@ See `docs/ARCHITECTURE.md` for the complete architecture.
 ## 6. Repository Structure
 
 ```text
-pesarecon/
+ujumu/
 ├── apps/
 │   ├── web/
 │   └── api/
@@ -166,8 +166,8 @@ Development requires:
 - PostgreSQL.
 - Git.
 
-The repository does not currently include a Docker Compose configuration.
-PostgreSQL may be run locally or in a separately managed Docker container.
+PostgreSQL can be run locally or through the included Docker Compose configuration.
+The Compose service persists its development data in a named Docker volume.
 
 Node.js and pnpm requirements are declared in the root package manifest.
 PostgreSQL is required for API readiness and database integration tests.
@@ -179,8 +179,8 @@ Follow these steps to set up the current workspace.
 ### 8.1 Clone the Repository
 
 ```bash
-git clone https://github.com/yeske12345/pesarecon.git
-cd pesarecon
+git clone https://github.com/yeske12345/pesarecon.git ujumu
+cd ujumu
 ```
 
 ### 8.2 Install Dependencies
@@ -199,21 +199,31 @@ Populate the required development configuration.
 
 Never commit `.env` or real credentials.
 
-### 8.4 Start PostgreSQL
+### 8.4 Configure PostgreSQL
 
-Start PostgreSQL separately and set `DATABASE_URL` in `.env` to the local
-database. The example file provides development-only local defaults. The
-application itself does not require Docker.
+The example environment file contains development-only credentials for the
+included Compose database. To use an existing PostgreSQL server instead, update
+`DATABASE_URL` in `.env` to point to that server. The application does not
+require Docker when PostgreSQL is managed separately.
 
-### 8.5 Run Database Migrations
+### 8.5 Start PostgreSQL and Run Migrations
+
+With Docker Compose, start the local PostgreSQL service:
 
 ```bash
-DATABASE_URL=postgresql://user:password@localhost:5432/pesarecon_dev pnpm db:migrate
+pnpm db:up
 ```
 
-Replace the example connection string with your local PostgreSQL URL. The
-migration command reads `DATABASE_URL` from the process environment; it does
-not load `.env` itself.
+The default local connection is documented in `.env.example`. Apply migrations
+using that URL:
+
+```bash
+DATABASE_URL=postgresql://ujumu:ujumu@localhost:5432/ujumu_dev pnpm db:migrate
+```
+
+The migration command reads `DATABASE_URL` from the process environment; it
+does not load `.env` itself. Stop the database without deleting its data with
+`pnpm db:down`. The named volume is retained.
 
 ### 8.6 Start Development Servers
 
@@ -246,16 +256,22 @@ The configured root commands are:
 | `pnpm lint` | Run package lint scripts (currently informational stubs) |
 | `pnpm test` | Run unit and integration tests |
 | `pnpm db:check` | Check Drizzle migration history |
+| `pnpm db:up` | Start local PostgreSQL using Docker Compose |
+| `pnpm db:down` | Stop local PostgreSQL without deleting its data |
 | `pnpm db:migrate` | Apply database migrations |
 | `pnpm db:generate` | Generate database migrations |
 | `pnpm db:studio` | Open Drizzle Studio |
+| `pnpm demo:seed` | Create/update the local synthetic multi-business workspace |
+| `pnpm e2e:smoke` | Run the Chrome responsive/accessibility/navigation smoke test |
+| `pnpm e2e:financial` | Run the full synthetic financial acceptance journey against a local API |
 
-The database integration tests require `DATABASE_URL`; without it, those tests
-are skipped. Playwright end-to-end testing is planned but is not configured yet.
+The database integration tests require `DATABASE_URL`; without it, those tests are skipped. Use the local Compose service and set `DATABASE_URL` when running the full suite. The root `pnpm test` command runs workspace test jobs sequentially to avoid resource contention on modest developer machines. GitHub Actions runs the suite against PostgreSQL 16.
+
+For a populated local walkthrough, start the API and database, then run `pnpm demo:seed`. The end-to-end financial acceptance journey can be run with `pnpm e2e:financial`; it creates a new, isolated synthetic business and exercises imports, reconciliation, partial/split allocations, overpayment review, imported reversal linking, allocation reversal and tenant-scoped reporting. The local demo login is stored in `.demo-credentials.json` (git-ignored, owner-only permissions). Run `pnpm e2e:smoke` to launch headless Chrome and check the local UI at mobile and desktop sizes. To smoke-test the production build, run `pnpm build:web`, start `pnpm --filter @ujumu/web preview -- --host 127.0.0.1 --port 4173`, then run `UJUMU_E2E_ORIGIN=http://localhost:4173 pnpm e2e:smoke`. Chrome/Chromium is required.
 
 ## 10. Financial Integrity Principles
 
-PesaRecon handles financial records, so the following principles are mandatory:
+Ujumu handles financial records, so the following principles are mandatory:
 
 1. Monetary values use integer minor units.
 2. Original imported records are preserved.
@@ -280,7 +296,9 @@ Security considerations include:
 - Business-level authorisation.
 - Cross-business data isolation.
 - File upload validation.
-- Private file storage.
+- Private file storage with generated filenames and restrictive file permissions.
+- File size, row, column and XLSX archive expansion limits.
+- SHA-256 file hashing and business-scoped duplicate protection.
 - Sensitive data minimisation.
 - Structured logging without unnecessary financial or personal information.
 - Backup and restoration procedures.
@@ -322,21 +340,27 @@ See `docs/QA_TRACKER.md` for implementation progress and milestone acceptance.
 | `DATABASE_DESIGN.docx` | Database entities and financial integrity |
 | `TEST_PLAN.md` | Testing strategy and acceptance scenarios |
 | `QA_TRACKER.md` | Milestone and defect tracking |
+| `REPORT_EXPORTS.md` | Report export endpoint, date semantics and safety controls |
+| `SAMPLE_DATA.md` | Synthetic statement and invoice sample files and local sample workspace |
+| `ACCOUNTANT_QUICKSTART.md` | Accountant workflow guide |
+| `SECURITY_AND_RELEASE_RUNBOOK.md` | Security controls, backup/restore and controlled beta release gates |
 | `README.md` | Project overview and development setup |
 
 ## 14. Development Roadmap
 
 | Milestone | Objective |
 |---|---|
-| M0 | Repository and development environment |
-| M1 | Shared foundation and database |
-| M2 | Authentication and workspace management |
-| M3 | Businesses and payment accounts |
-| M4 | Statement and invoice imports |
-| M5 | Reconciliation engine |
-| M6 | Exceptions and financial operations |
-| M7 | Dashboard, reports and exports |
-| M8 | Hardening and MVP readiness |
+| B0 | Baseline audit and beta plan |
+| B1 | Development and test foundation |
+| B2 | Identity, sessions and workspace |
+| B3 | Client businesses and payment accounts |
+| B4 | M-Pesa statement imports |
+| B5 | Customers and invoices |
+| B6 | Deterministic reconciliation |
+| B7 | Allocations, reversals and review |
+| B8 | Complete accountant frontend |
+| B9 | Reports and pilot usability |
+| B10 | Security and controlled beta release |
 
 Implementation follows the milestone sequence in `docs/QA_TRACKER.md`.
 
@@ -353,31 +377,28 @@ Validation should investigate:
 - Statement formats they receive.
 - Existing tools and workarounds.
 - Their biggest reconciliation problems.
-- Whether PesaRecon solves a sufficiently valuable problem.
+- Whether Ujumu solves a sufficiently valuable problem.
 - Whether they would use or pay for it.
 
 Commercial assumptions must be validated rather than treated as established facts.
 
 ## 16. Current Status
 
-**Stage:** M0.4 frontend testing and M0.5 foundation integration complete;
-workspace stabilization checks pass.
+**Stage:** B0–B9 complete; B10 security and controlled-beta release hardening is in progress.
 
-The frontend foundation and backend API/database foundation are integrated.
-The frontend test suite is included in workspace-wide tests. Build, typecheck,
-database migration, API health/readiness and frontend rendering have been
-verified locally.
-Authentication, imports, reconciliation, financial operations and reporting
-remain unimplemented.
+The accountant workflow is API-backed across workspace/business management, payment accounts, statement and invoice imports, transactions, customers/invoices, deterministic reconciliation, manual allocations, imported-reversal linking, allocation reversals and exception review, dashboard and reports. Original uploads and source-row provenance are preserved. CSV/XLSX exports cover reconciliation summaries, outstanding invoices, unallocated payments and audit activity with server-derived balances, inclusive date filters, masked payer phones, formula-injection protection and a 50,000-row ceiling. See `docs/REPORT_EXPORTS.md` and `docs/ACCOUNTANT_QUICKSTART.md`.
 
-**Next milestone:** Proceed to M1 shared foundation acceptance. The application
-is not production-ready and its displayed financial data remains synthetic.
+A repeatable local seed command creates two synthetic businesses, separate payment accounts, six invoices, four imported M-Pesa transactions, one duplicate receipt, two partial manual allocations and a current reconciliation run. The production-build smoke accepts one exact-reference proposal into a real allocation and leaves another for review. A production-build Chrome smoke test passed 19 mobile/desktop navigation, allocation-dialog, imported-reversal-linking, reversal-dialog, exact-reference proposal-allocation, overflow and accessibility checks. The mobile Sign out accessible-name issue found by that test was fixed. Vendor chunking reduced the main app entry to 39.03 kB (8.06 kB gzip); the largest vendor chunk is 436.82 kB (131.61 kB gzip), with no Vite chunk-size warning.
+
+Database and private-upload backup/restore were rehearsed locally: a custom-format PostgreSQL dump restored into a fresh database, and all three uploaded originals were extracted and compared byte-for-byte. A workspace timestamp serialization bug found while seeding was fixed and covered by a PostgreSQL integration assertion.
+
+The synthetic API financial acceptance journey passes 18 checks across imports, reconciliation, partial/split allocations, overpayment handling, imported reversals and allocation reversals. The browser smoke passes 19 checks and exercises the key dialogs plus an exact-reference proposal allocation. Full browser automation of every partial/split/reversal form submission remains a B10 gate. The local code-level security review, global CSRF guard, dependency remediation and both production/full dependency audits are complete; audits report no known vulnerabilities. Independent security review, production TLS/secrets/monitoring, remote CI on the release branch and pilot data/privacy sign-off are still outstanding. Latest local checks: 236 tests passed with zero skipped; workspace typechecks/builds and database schema check passed; synthetic financial acceptance 18/18; production browser smoke 19/19; both `pnpm audit` and `pnpm audit --prod` report no known vulnerabilities. The branch remains local; no commit, push, merge or deployment has been made. The application is not approved for external client data.
 
 ---
 
 ## 17. Project Philosophy
 
-PesaRecon should be:
+Ujumu should be:
 
 - Financially reliable.
 - Understandable.

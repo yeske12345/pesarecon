@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "invoices_business_id_payment_reference_unique" ON "invoices" USING btree ("business_id",lower(btrim("payment_reference"))) WHERE "invoices"."payment_reference" IS NOT NULL;

@@ -1,4 +1,4 @@
-# PesaRecon
+# Ujumu
 ## Test Plan
 
 **Document:** TEST_PLAN.md  
@@ -9,7 +9,7 @@
 
 # 1. Purpose
 
-This document defines the testing strategy for PesaRecon.
+This document defines the testing strategy for Ujumu.
 
 The objective is to verify that the application:
 
@@ -150,7 +150,7 @@ Mandatory tests:
 
 # 5. Allocation Tests
 
-These tests verify the financial core of PesaRecon.
+These tests verify the financial core of Ujumu.
 
 ## 5.1 Partial Payments
 
@@ -248,6 +248,11 @@ Test:
 - Missing receipt codes.
 - Missing account references.
 - Large files within the documented upload limit.
+- UTF-8 BOM.
+- Quoted commas and embedded delimiters.
+- Rows with inconsistent column counts.
+- File extension/MIME mismatch.
+- File exceeding byte, row or column limits.
 
 Expected behaviour:
 
@@ -272,15 +277,20 @@ Test:
 - Invalid date cells.
 - Invalid monetary values.
 - Large workbooks within the documented upload limit.
+- XLSX archive with excessive declared expanded size.
+- Encrypted and ZIP64 workbooks.
+- Formula cells with cached results.
 
-The parser must not execute macros or treat spreadsheet formulas as trusted instructions.
+The current beta rejects workbooks with more than one non-empty worksheet rather than silently selecting one. The parser must not execute macros or treat spreadsheet formulas as trusted instructions. Formula cells are retained as formula text, not evaluated.
 
 ## 6.3 Column Mapping
 
 Test:
 
-- Correct automatic mapping.
+- Correct automatic mapping for common Safaricom headings.
 - Manual mapping.
+- Mapping persistence on the import batch.
+- Re-mapping after a failed validation.
 - Missing required fields.
 - Duplicate column mapping.
 - Invalid field mapping.
@@ -300,7 +310,26 @@ Mandatory tests:
 6. Import legitimate transactions with similar amounts and timestamps.
 7. Verify that they are not incorrectly discarded.
 
-The test suite must distinguish exact duplicates from possible duplicates.
+The test suite must distinguish exact duplicates from possible duplicates. The current beta blocks identical file uploads and exact receipt-code duplicates within a business. It deliberately does not auto-drop amount/phone/time-only similarities. Human review for rows without receipt codes remains outstanding.
+
+## 6.5 Confirmation and Source Provenance
+
+Test:
+
+- Confirm a batch containing valid, rejected and exact-duplicate rows.
+- Verify only valid rows create transactions.
+- Verify each created transaction references its import row.
+- Verify original raw rows, source headers and mapping remain available.
+- Verify batch accepted/rejected/duplicate counts and completion status.
+- Verify one audit event is written for confirmation.
+- Confirm the same batch twice and verify the second request cannot create more transactions.
+- Confirm two overlapping batches concurrently with the same receipt code and verify the unique constraint prevents a second transaction.
+- Detect a possible duplicate without a receipt code using amount, normalized phone, direction and a two-minute time window.
+- Verify possible-duplicate confirmation is blocked until a user chooses Import or Skip.
+- Verify Import decision restores the row to VALID and Skip marks it DUPLICATE, with an audit event.
+- Force a database failure during confirmation and verify that transactions, row states, batch state and audit event all roll back together.
+
+Confirmation must be one database transaction. Exact receipt-code and source-fingerprint uniqueness are enforced by PostgreSQL, not only by frontend checks.
 
 # 7. Database Integrity Tests
 
@@ -620,7 +649,7 @@ Verify database migrations, financial invariants, access restrictions and end-to
 
 # 16. Release-Blocking Conditions
 
-PesaRecon must not be considered ready for an MVP pilot if any of the following are unresolved:
+Ujumu must not be considered ready for an MVP pilot if any of the following are unresolved:
 
 - Cross-business data leakage.
 - Incorrect financial balances.
@@ -648,4 +677,4 @@ A feature is complete only when:
 - No unrelated functionality has regressed.
 - The QA tracker has been updated.
 
-**Core principle: PesaRecon must prefer an unresolved transaction over a confidently incorrect financial match.**
+**Core principle: Ujumu must prefer an unresolved transaction over a confidently incorrect financial match.**

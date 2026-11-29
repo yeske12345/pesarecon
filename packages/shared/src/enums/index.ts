@@ -43,6 +43,7 @@ export const IMPORT_ROW_STATUSES = [
   "VALID",
   "REJECTED",
   "DUPLICATE",
+  "POSSIBLE_DUPLICATE",
   "IMPORTED",
 ] as const;
 export type ImportRowStatus = (typeof IMPORT_ROW_STATUSES)[number];
@@ -83,6 +84,17 @@ export const MATCH_PROPOSAL_STATUSES = [
 ] as const;
 export type MatchProposalStatus = (typeof MATCH_PROPOSAL_STATUSES)[number];
 
+export const RECONCILIATION_RESULT_OUTCOMES = [
+  "MATCHED",
+  "SUGGESTED",
+  "AMBIGUOUS",
+  "UNMATCHED",
+  "INSUFFICIENT_DATA",
+  "EXCLUDED",
+  "UNPAID_INVOICE",
+] as const;
+export type ReconciliationResultOutcome = (typeof RECONCILIATION_RESULT_OUTCOMES)[number];
+
 export const EXCEPTION_TYPES = [
   "UNMATCHED_PAYMENT",
   "UNPAID_INVOICE",
@@ -105,6 +117,11 @@ export const TRANSACTION_RECONCILIATION_STATUSES = [
   "SUGGESTED",
   "UNMATCHED",
   "REVERSED",
+  "PARTIALLY_REVERSED",
+  "REVERSAL_REVIEW",
+  "OUTGOING",
+  "NOT_ALLOCATABLE",
+  "LINKED_REVERSAL",
 ] as const;
 export type TransactionReconciliationStatus =
   (typeof TRANSACTION_RECONCILIATION_STATUSES)[number];

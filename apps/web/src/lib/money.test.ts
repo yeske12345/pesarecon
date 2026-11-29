@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoneyMinorUnits } from "@pesarecon/shared";
+import { formatMoneyMinorUnits } from "@ujumu/shared";
 
 describe("formatMoneyMinorUnits", () => {
   it("formats zero and negative KES values", () => {

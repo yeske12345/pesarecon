@@ -1,4 +1,4 @@
-# @pesarecon/shared
+# @ujumu/shared
 
 Shared contracts, enumerations, validation schemas and monetary helpers.
 

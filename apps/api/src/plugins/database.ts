@@ -1,4 +1,4 @@
-import type { DatabaseClient } from "@pesarecon/database";
+import type { DatabaseClient } from "@ujumu/database";
 import type { FastifyInstance } from "fastify";
 
 /**

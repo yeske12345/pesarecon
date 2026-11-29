@@ -1,4 +1,5 @@
-import type { ImportRowStatus, ImportStatus, ImportType } from "@pesarecon/shared";
+import type { ImportColumnMapping, ImportRowStatus, ImportStatus, ImportType } from "@ujumu/shared";
+import { sql } from "drizzle-orm";
 import {
   foreignKey,
   index,
@@ -36,12 +37,16 @@ export const importBatches = pgTable(
     originalFilename: text("original_filename").notNull(),
     storageKey: text("storage_key").notNull(),
     fileHash: varchar("file_hash", { length: 128 }).notNull(),
+    sourceHeaders: jsonb("source_headers").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+    worksheetName: varchar("worksheet_name", { length: 255 }),
+    columnMapping: jsonb("column_mapping").$type<ImportColumnMapping>(),
     fileSizeBytes: byteCountColumn("file_size_bytes"),
     status: varchar("status", { length: 30 }).$type<ImportStatus>().notNull(),
     totalRows: integer("total_rows"),
     acceptedRows: integer("accepted_rows").notNull().default(0),
     rejectedRows: integer("rejected_rows").notNull().default(0),
     duplicateRows: integer("duplicate_rows").notNull().default(0),
+    possibleDuplicateRows: integer("possible_duplicate_rows").notNull().default(0),
     createdAt: createdAtColumn(),
     completedAt: nullableTimestampColumn("completed_at"),
   },
@@ -52,6 +57,12 @@ export const importBatches = pgTable(
       columns: [table.businessId, table.paymentAccountId],
       foreignColumns: [paymentAccounts.businessId, paymentAccounts.id],
     }),
+    uniqueIndex("import_batches_business_type_account_file_hash_unique")
+      .on(table.businessId, table.importType, table.paymentAccountId, table.fileHash)
+      .where(sql`${table.paymentAccountId} IS NOT NULL`),
+    uniqueIndex("import_batches_business_invoice_file_hash_unique")
+      .on(table.businessId, table.fileHash)
+      .where(sql`${table.importType} = 'INVOICES' AND ${table.paymentAccountId} IS NULL`),
     index("import_batches_business_id_created_at_idx").on(table.businessId, table.createdAt),
     index("import_batches_business_id_status_idx").on(table.businessId, table.status),
   ]

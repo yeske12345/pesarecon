@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX "exceptions_active_transaction_type_unique" ON "exceptions" USING btree ("business_id","transaction_id","exception_type") WHERE "exceptions"."transaction_id" IS NOT NULL AND "exceptions"."status" IN ('OPEN', 'IN_REVIEW');--> statement-breakpoint
+CREATE UNIQUE INDEX "exceptions_active_invoice_type_unique" ON "exceptions" USING btree ("business_id","invoice_id","exception_type") WHERE "exceptions"."invoice_id" IS NOT NULL AND "exceptions"."status" IN ('OPEN', 'IN_REVIEW');

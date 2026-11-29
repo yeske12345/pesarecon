@@ -4,7 +4,7 @@ import {
   isAppError,
   toApiErrorBody,
   type ErrorCode,
-} from "@pesarecon/shared";
+} from "@ujumu/shared";
 import type { FastifyError, FastifyInstance } from "fastify";
 import { ZodError } from "zod";
 import { formatZodIssues } from "../lib/validation.js";
@@ -21,6 +21,8 @@ function codeForStatus(statusCode: number): ErrorCode {
       return ERROR_CODES.NOT_FOUND;
     case 409:
       return ERROR_CODES.CONFLICT;
+    case 413:
+      return ERROR_CODES.PAYLOAD_TOO_LARGE;
     case 429:
       return ERROR_CODES.RATE_LIMITED;
     default:

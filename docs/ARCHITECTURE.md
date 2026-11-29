@@ -1,4 +1,4 @@
-# PesaRecon
+# Ujumu
 ## Architecture Design
 
 **Document:** ARCHITECTURE.md  
@@ -12,7 +12,7 @@
 
 # 1. Architectural Overview
 
-PesaRecon will use a modular monolith architecture.
+Ujumu will use a modular monolith architecture.
 
 The application will consist of:
 
@@ -178,7 +178,7 @@ All backend modules run within the same Fastify application.
 # 4. Repository Structure
 
 ```text
-pesarecon/
+ujumu/
 │
 ├── apps/
 │   ├── web/

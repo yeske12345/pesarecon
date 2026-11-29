@@ -18,8 +18,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <TopHeader onOpenMobileMenu={() => setOpenMobile(true)} />
-        <main id="main-content" className="flex-1 p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto max-w-7xl space-y-6">{children}</div>
+        <main id="main-content" className="flex-1 px-4 py-6 sm:px-6 sm:py-7 xl:px-9 xl:py-8">
+          <div className="mx-auto max-w-[1480px] space-y-7">{children}</div>
         </main>
       </div>
     </div>

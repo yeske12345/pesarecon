@@ -1,4 +1,4 @@
-# @pesarecon/reconciliation
+# @ujumu/reconciliation
 
 Pure TypeScript package reserved for deterministic reconciliation logic.
 

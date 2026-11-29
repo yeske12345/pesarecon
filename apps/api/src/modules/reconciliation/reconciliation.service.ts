@@ -1,0 +1,51 @@
+import { reconcileTransactions, type ReconciliationInput } from "@ujumu/reconciliation";
+import type {
+  ReconciliationCreateRunInput,
+  ReconciliationDataset,
+  ReconciliationRunDetail,
+  ReconciliationRunSummary,
+} from "./reconciliation.repository.js";
+
+export interface CreateReconciliationRunInput {
+  businessId: string;
+  userId: string;
+  idempotencyKey: string;
+  period?: ReconciliationInput["period"];
+}
+
+export interface ReconciliationRepository {
+  loadInput(input: { businessId: string; userId: string; period?: ReconciliationInput["period"] }): Promise<ReconciliationDataset | null>;
+  findRunByIdempotencyKey(input: CreateReconciliationRunInput): Promise<ReconciliationRunDetail | null>;
+  createRunWithResults(input: ReconciliationCreateRunInput): Promise<ReconciliationRunDetail | null>;
+  listRuns(businessId: string, userId: string): Promise<ReconciliationRunSummary[] | null>;
+  findRun(businessId: string, runId: string, userId: string): Promise<ReconciliationRunDetail | null>;
+}
+
+export interface ReconciliationService {
+  createRun(input: CreateReconciliationRunInput): Promise<ReconciliationRunDetail | null>;
+  listRuns(businessId: string, userId: string): Promise<ReconciliationRunSummary[] | null>;
+  findRun(businessId: string, runId: string, userId: string): Promise<ReconciliationRunDetail | null>;
+}
+
+export function createReconciliationService(repository: ReconciliationRepository): ReconciliationService {
+  return {
+    async createRun(input) {
+      const existing = await repository.findRunByIdempotencyKey(input);
+      if (existing) return existing;
+
+      const dataset = await repository.loadInput({ businessId: input.businessId, userId: input.userId, period: input.period });
+      if (!dataset) return null;
+
+      const result = reconcileTransactions({
+        businessId: input.businessId,
+        transactions: dataset.transactions,
+        invoices: dataset.invoices,
+        ...(input.period ? { period: input.period } : {}),
+      });
+
+      return repository.createRunWithResults({ ...input, dataset, result });
+    },
+    listRuns: (businessId, userId) => repository.listRuns(businessId, userId),
+    findRun: (businessId, runId, userId) => repository.findRun(businessId, runId, userId),
+  };
+}

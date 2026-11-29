@@ -1,6 +1,6 @@
-# PesaRecon API
+# Ujumu API
 
-Fastify + TypeScript application for the PesaRecon modular monolith.
+Fastify + TypeScript application for the Ujumu modular monolith.
 
 ## Responsibilities
 
@@ -34,11 +34,11 @@ src/
 From the repository root (once workspace integration is complete):
 
 ```bash
-pnpm --filter @pesarecon/api dev
-pnpm --filter @pesarecon/api build
-pnpm --filter @pesarecon/api start
-pnpm --filter @pesarecon/api typecheck
-pnpm --filter @pesarecon/api test
+pnpm --filter @ujumu/api dev
+pnpm --filter @ujumu/api build
+pnpm --filter @ujumu/api start
+pnpm --filter @ujumu/api typecheck
+pnpm --filter @ujumu/api test
 ```
 
 The `dev` script builds workspace dependencies first, then runs `tsx watch`.
@@ -52,7 +52,7 @@ Required in production:
 Optional:
 
 - `NODE_ENV` (`development`, `test`, `production`; default `development`)
-- `APP_NAME` (default `PesaRecon`)
+- `APP_NAME` (default `Ujumu`)
 - `APP_VERSION` (default `0.1.0`)
 - `HOST` (default `0.0.0.0`)
 - `PORT` (default `4000`)
@@ -90,7 +90,7 @@ Success responses use `{ "data": ... }`. Errors use:
 ## Conventions
 
 - Validate params, query and body with Zod before calling services.
-- Throw `ValidationError` or another `AppError` from `@pesarecon/shared`.
+- Throw `ValidationError` or another `AppError` from `@ujumu/shared`.
 - Never return stack traces, SQL errors or connection strings to clients.
 - Log unexpected errors with the request ID; do not log request bodies or
   financial values.

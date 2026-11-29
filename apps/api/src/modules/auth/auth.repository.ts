@@ -1,5 +1,5 @@
-import type { DatabaseClient } from "@pesarecon/database";
-import { ConflictError } from "@pesarecon/shared";
+import type { DatabaseClient } from "@ujumu/database";
+import { ConflictError } from "@ujumu/shared";
 
 export interface AuthUserRecord {
   id: string;
@@ -62,6 +62,29 @@ interface JoinedSessionUserRow {
   userUpdatedAt: Date;
 }
 
+function normalizeDate(value: Date | string): Date {
+  // postgres.js returns Date instances in production; normalizing also keeps
+  // repository records stable when tests execute across isolated JS realms.
+  return value instanceof Date ? new Date(value.getTime()) : new Date(value);
+}
+
+function normalizeUserDates(user: AuthUserRecord): AuthUserRecord {
+  return {
+    ...user,
+    createdAt: normalizeDate(user.createdAt),
+    updatedAt: normalizeDate(user.updatedAt),
+  };
+}
+
+function normalizeSessionDates(session: AuthSessionRecord): AuthSessionRecord {
+  return {
+    ...session,
+    expiresAt: normalizeDate(session.expiresAt),
+    createdAt: normalizeDate(session.createdAt),
+    revokedAt: session.revokedAt ? normalizeDate(session.revokedAt) : null,
+  };
+}
+
 function isUniqueViolation(error: unknown): boolean {
   return (
     typeof error === "object" &&
@@ -89,7 +112,7 @@ export function createPostgresAuthRepository(database: DatabaseClient): AuthRepo
         WHERE lower(email) = lower(${email})
         LIMIT 1
       `;
-      return row ?? null;
+      return row ? normalizeUserDates(row) : null;
     },
 
     async findUserById(userId) {
@@ -106,7 +129,7 @@ export function createPostgresAuthRepository(database: DatabaseClient): AuthRepo
         WHERE id = ${userId}
         LIMIT 1
       `;
-      return row ?? null;
+      return row ? normalizeUserDates(row) : null;
     },
 
     async createUser(input) {
@@ -126,7 +149,7 @@ export function createPostgresAuthRepository(database: DatabaseClient): AuthRepo
         if (!row) {
           throw new Error("Failed to insert user record.");
         }
-        return row;
+        return normalizeUserDates(row);
       } catch (error) {
         if (isUniqueViolation(error)) {
           throw new ConflictError("An account with this email already exists.");
@@ -138,7 +161,7 @@ export function createPostgresAuthRepository(database: DatabaseClient): AuthRepo
     async createSession(input) {
       const [row] = await sql<AuthSessionRecord[]>`
         INSERT INTO sessions (user_id, token_hash, expires_at)
-        VALUES (${input.userId}, ${input.tokenHash}, ${input.expiresAt})
+        VALUES (${input.userId}, ${input.tokenHash}, ${input.expiresAt.toISOString()})
         RETURNING
           id,
           user_id AS "userId",
@@ -150,7 +173,7 @@ export function createPostgresAuthRepository(database: DatabaseClient): AuthRepo
       if (!row) {
         throw new Error("Failed to insert session record.");
       }
-      return row;
+      return normalizeSessionDates(row);
     },
 
     async findSessionWithUserByTokenHash(tokenHash) {
@@ -184,9 +207,9 @@ export function createPostgresAuthRepository(database: DatabaseClient): AuthRepo
           id: row.sessionId,
           userId: row.sessionUserId,
           tokenHash: row.tokenHash,
-          expiresAt: row.expiresAt,
-          createdAt: row.sessionCreatedAt,
-          revokedAt: row.revokedAt,
+          expiresAt: normalizeDate(row.expiresAt),
+          createdAt: normalizeDate(row.sessionCreatedAt),
+          revokedAt: row.revokedAt ? normalizeDate(row.revokedAt) : null,
         },
         user: {
           id: row.userId,
@@ -194,8 +217,8 @@ export function createPostgresAuthRepository(database: DatabaseClient): AuthRepo
           passwordHash: row.passwordHash,
           fullName: row.fullName,
           isActive: row.isActive,
-          createdAt: row.userCreatedAt,
-          updatedAt: row.userUpdatedAt,
+          createdAt: normalizeDate(row.userCreatedAt),
+          updatedAt: normalizeDate(row.userUpdatedAt),
         },
       };
     },
@@ -203,7 +226,7 @@ export function createPostgresAuthRepository(database: DatabaseClient): AuthRepo
     async revokeSessionById(sessionId, revokedAt) {
       await sql`
         UPDATE sessions
-        SET revoked_at = ${revokedAt}
+        SET revoked_at = ${revokedAt.toISOString()}
         WHERE id = ${sessionId} AND revoked_at IS NULL
       `;
     },

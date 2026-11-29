@@ -4,10 +4,10 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: {
     alias: {
-      "@pesarecon/shared": fileURLToPath(
+      "@ujumu/shared": fileURLToPath(
         new URL("../../packages/shared/src/index.ts", import.meta.url)
       ),
-      "@pesarecon/database": fileURLToPath(
+      "@ujumu/database": fileURLToPath(
         new URL("../../packages/database/src/index.ts", import.meta.url)
       ),
     },

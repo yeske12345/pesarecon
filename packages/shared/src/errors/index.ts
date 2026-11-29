@@ -12,6 +12,7 @@ export const ERROR_CODES = {
   NOT_FOUND: "NOT_FOUND",
   CONFLICT: "CONFLICT",
   RATE_LIMITED: "RATE_LIMITED",
+  PAYLOAD_TOO_LARGE: "PAYLOAD_TOO_LARGE",
   INTERNAL_ERROR: "INTERNAL_ERROR",
   SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
 } as const;
@@ -53,6 +54,13 @@ export class ValidationError extends AppError {
       details,
     });
     this.name = "ValidationError";
+  }
+}
+
+export class PayloadTooLargeError extends AppError {
+  constructor(message = "The uploaded file exceeds the allowed size.") {
+    super(message, { code: ERROR_CODES.PAYLOAD_TOO_LARGE, statusCode: 413 });
+    this.name = "PayloadTooLargeError";
   }
 }
 

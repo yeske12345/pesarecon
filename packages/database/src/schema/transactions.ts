@@ -1,4 +1,4 @@
-import type { TransactionDirection, TransactionType } from "@pesarecon/shared";
+import type { TransactionDirection, TransactionType } from "@ujumu/shared";
 import { sql } from "drizzle-orm";
 import {
   char,
@@ -86,10 +86,13 @@ export const transactions = pgTable(
       table.paymentAccountId,
       table.transactionAt
     ),
-    index("transactions_business_id_source_fingerprint_idx").on(
+    uniqueIndex("transactions_business_id_source_fingerprint_unique").on(
       table.businessId,
       table.sourceFingerprint
     ),
+    uniqueIndex("transactions_business_id_receipt_code_unique")
+      .on(table.businessId, table.receiptCode)
+      .where(sql`${table.receiptCode} IS NOT NULL`),
   ]
 );
 

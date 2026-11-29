@@ -1,5 +1,5 @@
 {
-  "name": "@pesarecon/database",
+  "name": "@ujumu/database",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -18,18 +18,18 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "pnpm --filter @pesarecon/shared build && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "typecheck": "pnpm --filter @ujumu/shared build && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/scripts/migrate.ts",
     "db:studio": "drizzle-kit studio",
     "db:check": "drizzle-kit check",
-    "lint": "echo \"TypeScript strict checks cover @pesarecon/database\"",
+    "lint": "echo \"TypeScript strict checks cover @ujumu/database\"",
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@pesarecon/shared": "workspace:*",
+    "@ujumu/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "postgres": "^4.1.1"
   },

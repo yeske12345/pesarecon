@@ -51,17 +51,15 @@ export const createClientBusinessSchema = z.object({
     .max(40, "Registration code must be 40 characters or fewer.")
     .optional()
     .or(z.literal("")),
-  primaryAccountType: z.enum(PAYMENT_ACCOUNT_TYPES),
-  primaryAccountLabel: z
-    .string()
-    .trim()
-    .min(2, "Payment account label is required.")
-    .max(80, "Label must be 80 characters or fewer."),
-  primaryAccountIdentifier: z
-    .string()
-    .trim()
-    .min(3, "Paybill, Till, or Pochi identifier is required.")
-    .max(40, "Identifier must be 40 characters or fewer."),
+  primaryAccountType: z.enum(PAYMENT_ACCOUNT_TYPES).optional(),
+  primaryAccountLabel: z.string().trim().max(80, "Label must be 80 characters or fewer.").optional().or(z.literal("")),
+  primaryAccountIdentifier: z.string().trim().max(40, "Identifier must be 40 characters or fewer.").optional().or(z.literal("")),
+}).superRefine((value, context) => {
+  const hasAccountDetails = Boolean(value.primaryAccountLabel?.trim() || value.primaryAccountIdentifier?.trim());
+  if (!hasAccountDetails) return;
+  if (!value.primaryAccountType) context.addIssue({ code: "custom", path: ["primaryAccountType"], message: "Choose an account type or add the account later." });
+  if (!value.primaryAccountLabel || value.primaryAccountLabel.trim().length < 2) context.addIssue({ code: "custom", path: ["primaryAccountLabel"], message: "Enter an account label with at least 2 characters." });
+  if (!value.primaryAccountIdentifier || value.primaryAccountIdentifier.trim().length < 3) context.addIssue({ code: "custom", path: ["primaryAccountIdentifier"], message: "Enter an identifier with at least 3 characters." });
 });
 
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;

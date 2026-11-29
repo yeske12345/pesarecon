@@ -1,4 +1,4 @@
-import { ServiceUnavailableError } from "@pesarecon/shared";
+import { ServiceUnavailableError } from "@ujumu/shared";
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from "fastify";
 import { UnauthorizedError } from "../modules/auth/auth.errors.js";
 import { createPostgresAuthRepository } from "../modules/auth/auth.repository.js";

@@ -21,7 +21,7 @@ const databaseUrlSchema = z
 const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-    APP_NAME: z.string().trim().min(1).default("PesaRecon"),
+    APP_NAME: z.string().trim().min(1).default("Ujumu"),
     APP_VERSION: z.string().trim().min(1).default("0.1.0"),
     HOST: z.string().trim().min(1).default("0.0.0.0"),
     PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
@@ -34,7 +34,11 @@ const envSchema = z
       .int()
       .min(1_024)
       .max(50 * 1_024 * 1_024)
-      .default(1_048_576),
+      .default(12_582_912),
+    IMPORT_UPLOAD_DIRECTORY: z.string().trim().min(1).default("var/uploads"),
+    IMPORT_MAX_FILE_SIZE_BYTES: z.coerce.number().int().min(1_024).max(50 * 1_024 * 1_024).default(10 * 1_024 * 1_024),
+    IMPORT_MAX_ROWS: z.coerce.number().int().min(1).max(100_000).default(50_000),
+    IMPORT_MAX_COLUMNS: z.coerce.number().int().min(1).max(500).default(100),
     SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(10_000),
     DATABASE_URL: databaseUrlSchema.optional(),
     DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),

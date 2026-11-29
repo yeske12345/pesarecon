@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { DatabaseClient } from "@pesarecon/database";
-import { ConflictError } from "@pesarecon/shared";
+import type { DatabaseClient } from "@ujumu/database";
+import { ConflictError } from "@ujumu/shared";
 import { describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
 import { loadEnv } from "../../config/env.js";
@@ -11,14 +11,13 @@ import {
   type AuthSessionRecord,
   type AuthUserRecord,
 } from "./auth.repository.js";
-import authRoutes from "./auth.routes.js";
 import { createAuthService } from "./auth.service.js";
 import { SESSION_COOKIE_NAME } from "./cookies.js";
 import { hashSessionToken } from "./session.js";
 
 const testEnv = loadEnv({
   NODE_ENV: "test",
-  APP_NAME: "PesaRecon",
+  APP_NAME: "Ujumu",
   APP_VERSION: "0.1.0",
   LOG_LEVEL: "silent",
 });
@@ -125,9 +124,8 @@ async function createAuthTestApp(options?: {
   const app = await buildApp({
     env: options?.env ?? testEnv,
     logger: false,
+    authService,
   });
-
-  await app.register(authRoutes, { prefix: "/api/v1/auth", authService });
 
   // Sample protected route verifying the shared `request.auth` contract.
   app.get(
@@ -156,7 +154,7 @@ describe("auth routes and authenticate preHandler", () => {
         method: "POST",
         url: "/api/v1/auth/register",
         payload: {
-          email: "Accountant@PesaRecon.test",
+          email: "Accountant@Ujumu.test",
           password: "StrongPassword!123",
           fullName: "Jane Wanjiku",
         },
@@ -165,7 +163,7 @@ describe("auth routes and authenticate preHandler", () => {
       expect(response.statusCode).toBe(201);
       const body = response.json();
       expect(body.data.user).toMatchObject({
-        email: "accountant@pesarecon.test",
+        email: "accountant@ujumu.test",
         fullName: "Jane Wanjiku",
         isActive: true,
       });
@@ -195,6 +193,54 @@ describe("auth routes and authenticate preHandler", () => {
     }
   });
 
+  it("rejects cross-origin authentication requests", async () => {
+    const { app } = await createAuthTestApp();
+    try {
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register",
+        headers: {
+          origin: "https://attacker.example",
+          "sec-fetch-site": "cross-site",
+        },
+        payload: {
+          email: "csrf@ujumu.test",
+          password: "StrongPassword!123",
+          fullName: "CSRF Test",
+        },
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json().error.code).toBe("FORBIDDEN");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("rate limits repeated registration attempts and returns Retry-After", async () => {
+    const { app } = await createAuthTestApp();
+    try {
+      let lastResponse;
+      for (let attempt = 0; attempt < 11; attempt += 1) {
+        lastResponse = await app.inject({
+          method: "POST",
+          url: "/api/v1/auth/register",
+          payload: {
+            email: "rate-limit@ujumu.test",
+            password: "StrongPassword!123",
+            fullName: "Rate Limit Test",
+          },
+        });
+      }
+
+      expect(lastResponse?.statusCode).toBe(429);
+      expect(lastResponse?.json().error.code).toBe("RATE_LIMITED");
+      expect(lastResponse?.headers["retry-after"]).toBeDefined();
+    } finally {
+      await app.close();
+    }
+  });
+
   it("rejects duplicate email registration with 409 CONFLICT", async () => {
     const { app } = await createAuthTestApp();
     try {
@@ -202,7 +248,7 @@ describe("auth routes and authenticate preHandler", () => {
         method: "POST",
         url: "/api/v1/auth/register",
         payload: {
-          email: "dup@pesarecon.test",
+          email: "dup@ujumu.test",
           password: "StrongPassword!123",
           fullName: "First User",
         },
@@ -213,7 +259,7 @@ describe("auth routes and authenticate preHandler", () => {
         method: "POST",
         url: "/api/v1/auth/register",
         payload: {
-          email: "DUP@pesarecon.test",
+          email: "DUP@ujumu.test",
           password: "AnotherPassword!123",
           fullName: "Second User",
         },
@@ -271,7 +317,7 @@ describe("auth routes and authenticate preHandler", () => {
         method: "POST",
         url: "/api/v1/auth/register",
         payload: {
-          email: "cpa@pesarecon.test",
+          email: "cpa@ujumu.test",
           password: "ValidPassword!99",
           fullName: "Samuel Kiprop",
         },
@@ -281,7 +327,7 @@ describe("auth routes and authenticate preHandler", () => {
         method: "POST",
         url: "/api/v1/auth/login",
         payload: {
-          email: "cpa@pesarecon.test",
+          email: "cpa@ujumu.test",
           password: "WrongPassword!99",
         },
       });
@@ -293,7 +339,7 @@ describe("auth routes and authenticate preHandler", () => {
         method: "POST",
         url: "/api/v1/auth/login",
         payload: {
-          email: "nobody@pesarecon.test",
+          email: "nobody@ujumu.test",
           password: "ValidPassword!99",
         },
       });
@@ -304,12 +350,12 @@ describe("auth routes and authenticate preHandler", () => {
         method: "POST",
         url: "/api/v1/auth/login",
         payload: {
-          email: "CPA@pesarecon.test",
+          email: "CPA@ujumu.test",
           password: "ValidPassword!99",
         },
       });
       expect(validLogin.statusCode).toBe(200);
-      expect(validLogin.json().data.user.email).toBe("cpa@pesarecon.test");
+      expect(validLogin.json().data.user.email).toBe("cpa@ujumu.test");
       expect(validLogin.headers["set-cookie"]).toBeDefined();
 
       // Inactive account must be rejected.
@@ -318,7 +364,7 @@ describe("auth routes and authenticate preHandler", () => {
         method: "POST",
         url: "/api/v1/auth/login",
         payload: {
-          email: "cpa@pesarecon.test",
+          email: "cpa@ujumu.test",
           password: "ValidPassword!99",
         },
       });
@@ -336,7 +382,7 @@ describe("auth routes and authenticate preHandler", () => {
         method: "POST",
         url: "/api/v1/auth/register",
         payload: {
-          email: "me@pesarecon.test",
+          email: "me@ujumu.test",
           password: "ValidPassword!99",
           fullName: "Grace Muthoni",
         },
@@ -353,7 +399,7 @@ describe("auth routes and authenticate preHandler", () => {
         data: {
           user: {
             id: store.users[0]!.id,
-            email: "me@pesarecon.test",
+            email: "me@ujumu.test",
             fullName: "Grace Muthoni",
             isActive: true,
             createdAt: store.users[0]!.createdAt.toISOString(),
@@ -404,7 +450,7 @@ describe("auth routes and authenticate preHandler", () => {
         method: "POST",
         url: "/api/v1/auth/register",
         payload: {
-          email: "expiry@pesarecon.test",
+          email: "expiry@ujumu.test",
           password: "ValidPassword!99",
           fullName: "Expiry Test",
         },
@@ -439,7 +485,7 @@ describe("auth routes and authenticate preHandler", () => {
         method: "POST",
         url: "/api/v1/auth/register",
         payload: {
-          email: "logout@pesarecon.test",
+          email: "logout@ujumu.test",
           password: "ValidPassword!99",
           fullName: "Logout Test",
         },
@@ -482,7 +528,7 @@ describe("auth routes and authenticate preHandler", () => {
   it("marks cookies as Secure in production", async () => {
     const prodEnv = loadEnv({
       NODE_ENV: "production",
-      DATABASE_URL: "postgresql://pesarecon:pesarecon@localhost:5432/pesarecon",
+      DATABASE_URL: "postgresql://ujumu:ujumu@localhost:5432/ujumu",
       LOG_LEVEL: "silent",
     });
 
@@ -492,7 +538,7 @@ describe("auth routes and authenticate preHandler", () => {
         method: "POST",
         url: "/api/v1/auth/register",
         payload: {
-          email: "prod@pesarecon.test",
+          email: "prod@ujumu.test",
           password: "ValidPassword!99",
           fullName: "Prod Cookie",
         },
@@ -548,7 +594,7 @@ describe("auth routes and authenticate preHandler", () => {
 
     await expect(
       repo.createUser({
-        email: "race@pesarecon.test",
+        email: "race@ujumu.test",
         passwordHash: "scrypt$...",
         fullName: "Race Condition",
       })

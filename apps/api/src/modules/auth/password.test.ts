@@ -17,10 +17,10 @@ describe("password hashing (scrypt)", () => {
   });
 
   it("verifies valid passwords and rejects incorrect passwords", async () => {
-    const storedHash = await hashPassword("PesaRecon!2026");
+    const storedHash = await hashPassword("Ujumu!2026");
 
-    await expect(verifyPassword("PesaRecon!2026", storedHash)).resolves.toBe(true);
-    await expect(verifyPassword("PesaRecon!2027", storedHash)).resolves.toBe(false);
+    await expect(verifyPassword("Ujumu!2026", storedHash)).resolves.toBe(true);
+    await expect(verifyPassword("Ujumu!2027", storedHash)).resolves.toBe(false);
     await expect(verifyPassword("", storedHash)).resolves.toBe(false);
   });
 

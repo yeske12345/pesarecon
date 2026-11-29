@@ -8,6 +8,7 @@ import {
   GitCompareArrows,
   LayoutDashboard,
   Settings,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 
@@ -23,6 +24,7 @@ export const MAIN_NAVIGATION: NavItem[] = [
   { label: "Businesses", to: "/businesses", icon: Building2, group: "overview" },
   { label: "Transactions", to: "/transactions", icon: ArrowLeftRight, group: "ledger" },
   { label: "Imports", to: "/imports", icon: FileSpreadsheet, group: "ledger" },
+  { label: "Customers", to: "/customers", icon: Users, group: "ledger" },
   { label: "Invoices", to: "/invoices", icon: FileText, group: "ledger" },
   { label: "Reconciliation", to: "/reconciliation", icon: GitCompareArrows, group: "workflow" },
   { label: "Exceptions", to: "/exceptions", icon: AlertTriangle, group: "workflow" },

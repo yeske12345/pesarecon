@@ -1,4 +1,4 @@
-import { createDatabase, type DatabaseClient } from "@pesarecon/database";
+import { createDatabase, type DatabaseClient } from "@ujumu/database";
 import { buildApp } from "./app.js";
 import { loadEnv } from "./config/env.js";
 import { loadEnvFiles } from "./config/load-env.js";

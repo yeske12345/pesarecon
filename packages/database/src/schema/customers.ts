@@ -4,6 +4,7 @@ import {
   unique,
   uuid,
   varchar,
+  timestamp,
 } from "drizzle-orm/pg-core";
 import { createdAtColumn, updatedAtColumn, uuidPrimaryKey } from "./columns.js";
 import { businesses } from "./workspaces.js";
@@ -19,6 +20,7 @@ export const customers = pgTable(
     phone: varchar("phone", { length: 50 }),
     email: varchar("email", { length: 255 }),
     externalReference: varchar("external_reference", { length: 100 }),
+    archivedAt: timestamp("archived_at", { withTimezone: true, mode: "date" }),
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
   },

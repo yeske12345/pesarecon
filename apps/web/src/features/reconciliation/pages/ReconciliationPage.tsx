@@ -1,154 +1,119 @@
+import * as React from "react";
+import { formatMoneyMinorUnits } from "@ujumu/shared";
 import { GitCompareArrows, ShieldAlert } from "lucide-react";
-import { DemoNotice } from "@/components/common/DemoNotice";
 import { PageHeader } from "@/components/common/PageHeader";
-import { EmptyState, LoadingState } from "@/components/common/StateViews";
+import { BusinessRequiredState, EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useBusinessContext } from "@/hooks/use-business-context";
-import { useReconciliationRuns } from "../hooks/use-reconciliation-runs";
+import { useCreateReconciliationRun, useAcceptReconciliationProposal, useReconciliationRun, useReconciliationRuns, useRejectReconciliationProposal } from "../hooks/use-reconciliation-runs";
 
 const MATCHING_RULES = [
-  {
-    step: "Rule 1",
-    name: "Exact M-Pesa Receipt Code",
-    policy: "Automatic candidate only when receipt uniquely identifies an eligible invoice.",
-    confidence: "High Evidence",
-  },
-  {
-    step: "Rule 2",
-    name: "Exact Payment / Account Reference",
-    policy: "Matches unique invoice or account reference within the active client business.",
-    confidence: "High Evidence",
-  },
-  {
-    step: "Rule 3",
-    name: "Combined Evidence (Amount, Phone, Time)",
-    policy: "Generates ranked suggestions with provenance; never auto-allocated if ambiguous.",
-    confidence: "Candidate Suggestion",
-  },
-  {
-    step: "Rule 4",
-    name: "Accountant Human Review",
-    policy: "Unresolved, partial, or ambiguous transactions remain in Exceptions until reviewed.",
-    confidence: "Manual Decision",
-  },
+  { step:"Rule 1",name:"Exact M-Pesa Receipt Code",policy:"A unique receipt code can identify one eligible invoice.",confidence:"High evidence" },
+  { step:"Rule 2",name:"Exact Payment / Account Reference",policy:"A unique invoice or account reference is scoped to the active business.",confidence:"High evidence" },
+  { step:"Rule 3",name:"Combined Evidence",policy:"Amount, payer phone and timing create suggestions, never silent allocations.",confidence:"Review required" },
+  { step:"Rule 4",name:"Accountant Review",policy:"Ambiguous, unmatched and overpayment cases remain visible for a human decision.",confidence:"Human decision" },
 ] as const;
+function reasons(explanation:Record<string,unknown>):string[]{const value=explanation.reasons;return Array.isArray(value)?value.filter((item):item is string=>typeof item==="string"):[];}
+function resultReason(reason:string):string{return reason==="The invoice retains an outstanding balance after automatically accepted match proposals."?"The invoice retains an outstanding balance because no suggested payment has been approved and allocated.":reason;}
+function pendingProposal(status:string){return status==="SUGGESTED"||status==="AUTOMATICALLY_ACCEPTED";}
 
-export function ReconciliationPage() {
-  const { selectedBusiness, selectedBusinessId } = useBusinessContext();
-  const { data: runs, isPending } = useReconciliationRuns(selectedBusinessId);
+export function ReconciliationPage(){
+  const {selectedBusiness,selectedBusinessId,isLoading:isBusinessLoading,isUnavailable,retryBusinessDirectory}=useBusinessContext();
+  const runsQuery=useReconciliationRuns(selectedBusinessId);
+  const createRun=useCreateReconciliationRun(selectedBusinessId);
+  const [selectedRunId,setSelectedRunId]=React.useState("");
+  const [startDate,setStartDate]=React.useState("");
+  const [endDate,setEndDate]=React.useState("");
+  const [dateError,setDateError]=React.useState("");
+  const [runKey,setRunKey]=React.useState(()=>crypto.randomUUID());
+  const runInFlight=React.useRef(false);
+  const runCooldownUntil=React.useRef(0);
+  const [runCooldownActive,setRunCooldownActive]=React.useState(false);
+  const [rejectionReasons,setRejectionReasons]=React.useState<Record<string,string>>({});
+  const [acceptKeys,setAcceptKeys]=React.useState<Record<string,string>>({});
+  const detailQuery=useReconciliationRun(selectedBusinessId,selectedRunId);
+  const acceptProposal=useAcceptReconciliationProposal(selectedBusinessId,selectedRunId);
+  const rejectProposal=useRejectReconciliationProposal(selectedBusinessId,selectedRunId);
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        title="Reconciliation Workspace"
-        description={`Deterministic matching hierarchy and run provenance for ${selectedBusiness.name}`}
-        badge={<Badge variant="demo">M5 Engine Pending</Badge>}
-        actions={
-          <Button size="sm" disabled title="Available once Milestone M5 engine is connected">
-            <GitCompareArrows className="h-4 w-4" />
-            Run Reconciliation (M5)
-          </Button>
-        }
-      />
+  React.useEffect(()=>{
+    if(!selectedRunId&&runsQuery.data?.length)setSelectedRunId(runsQuery.data[0]!.id);
+    if(selectedRunId&&runsQuery.data&&!runsQuery.data.some(run=>run.id===selectedRunId))setSelectedRunId(runsQuery.data[0]?.id??"");
+  },[runsQuery.data,selectedRunId]);
 
-      <DemoNotice
-        compact
-        description="Matching logic resides exclusively in packages/reconciliation and the backend API (Milestone M5). The UI never performs financial matching or balance mutations locally."
-      />
+  function startReconciliation(){
+    if(runInFlight.current||createRun.isPending||Date.now()<runCooldownUntil.current)return;
+    setDateError("");
+    if(Boolean(startDate)!==Boolean(endDate)){setDateError("Choose both a start and end date, or leave both blank for all available records.");return;}
+    if(startDate&&endDate&&startDate>endDate){setDateError("The start date must be on or before the end date.");return;}
+    runInFlight.current=true;
+    runCooldownUntil.current=Date.now()+5000;
+    setRunCooldownActive(true);
+    createRun.mutate({period:startDate&&endDate?{startDate,endDate}:undefined,idempotencyKey:runKey},{
+      onSuccess:(result)=>{setSelectedRunId(result.run.id);setRunKey(crypto.randomUUID());runInFlight.current=false;window.setTimeout(()=>setRunCooldownActive(false),Math.max(0,runCooldownUntil.current-Date.now()));},
+      onError:()=>{runInFlight.current=false;runCooldownUntil.current=0;setRunCooldownActive(false);},
+    });
+  }
+  function accept(proposalId:string){
+    const key=acceptKeys[proposalId]??crypto.randomUUID();
+    setAcceptKeys(current=>({...current,[proposalId]:key}));
+    acceptProposal.mutate({proposalId,idempotencyKey:key},{onSuccess:()=>setAcceptKeys(current=>{const next={...current};delete next[proposalId];return next;})});
+  }
+  function reject(proposalId:string){
+    const reason=rejectionReasons[proposalId]?.trim()??"";
+    if(reason.length<3)return;
+    rejectProposal.mutate({proposalId,reason},{onSuccess:()=>setRejectionReasons(current=>({...current,[proposalId]:""}))});
+  }
 
-      <Card>
-        <CardHeader className="border-b border-border/70 pb-4">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="h-4 w-4 text-primary" aria-hidden="true" />
-            <div>
-              <CardTitle>Deterministic Matching Policy</CardTitle>
-              <CardDescription>
-                PesaRecon prioritizes financial correctness over automatic match volume
-              </CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="grid gap-3 pt-4 md:grid-cols-2">
-          {MATCHING_RULES.map((rule) => (
-            <div
-              key={rule.step}
-              className="rounded-lg border border-border/80 bg-muted/30 p-4 space-y-1.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-financial text-xs font-semibold text-primary">
-                  {rule.step}: {rule.name}
-                </span>
-                <Badge variant="neutral">{rule.confidence}</Badge>
-              </div>
-              <p className="text-xs leading-relaxed text-muted-foreground">{rule.policy}</p>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+  return <div className="space-y-6">
+    <PageHeader title="Reconciliation Workspace" description={`Run explainable payment-to-invoice matching for ${selectedBusiness.name}`} badge={<Badge variant="neutral">Live Matching</Badge>} actions={<Button size="sm" onClick={startReconciliation} disabled={!selectedBusinessId||createRun.isPending||runCooldownActive}><GitCompareArrows className="h-4 w-4"/>{createRun.isPending?"Running...":runCooldownActive?"Please wait...":"Run Reconciliation"}</Button>}/>
+    <Card className="overflow-hidden border-[#cfe5d7] shadow-[0_4px_16px_rgba(23,40,32,0.045)]">
+      <div className="h-1 bg-[#00A859]" aria-hidden="true" />
+      <CardHeader className="bg-[#f8fcf9] pb-3"><div className="mb-1 flex h-9 w-9 items-center justify-center rounded-xl bg-[#e2f5e9] text-[#08743f]"><GitCompareArrows className="h-[18px] w-[18px]"/></div><CardTitle>Run a reconciliation</CardTitle><CardDescription>Leave the dates blank to include all eligible unallocated payments and outstanding invoices, or choose an inclusive date window.</CardDescription></CardHeader>
+      <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <label className="grid flex-1 gap-1.5 text-xs font-medium">Start date<Input type="date" value={startDate} onChange={event=>setStartDate(event.target.value)}/></label>
+        <label className="grid flex-1 gap-1.5 text-xs font-medium">End date<Input type="date" value={endDate} onChange={event=>setEndDate(event.target.value)}/></label>
+        <Button onClick={startReconciliation} disabled={!selectedBusinessId||createRun.isPending||runCooldownActive}><GitCompareArrows className="h-4 w-4"/>{createRun.isPending?"Running...":runCooldownActive?"Please wait...":"Run"}</Button>
+      </CardContent>
+      {dateError?<p className="px-6 pb-4 text-sm text-destructive" role="alert">{dateError}</p>:null}
+      {createRun.isError?<p className="px-6 pb-4 text-sm text-destructive" role="alert">{createRun.error.message}. Your request key is retained, so retrying will not create a duplicate run.</p>:null}
+    </Card>
 
-      <Card>
-        <CardHeader className="border-b border-border/70 pb-4">
-          <CardTitle>Reconciliation Run History (Demonstration)</CardTitle>
-          <CardDescription>
-            Each run retains execution timestamps, match proposals, and decision explanations
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="p-0">
-          {isPending ? (
-            <div className="p-6">
-              <LoadingState label="Loading demonstration runs..." />
-            </div>
-          ) : !runs || runs.length === 0 ? (
-            <div className="p-6">
-              <EmptyState
-                title="No demonstration runs recorded"
-                description="No sample reconciliation runs exist for this business yet."
-              />
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Run Label</TableHead>
-                  <TableHead>Executed At</TableHead>
-                  <TableHead className="text-right">Confirmed</TableHead>
-                  <TableHead className="text-right">Suggested</TableHead>
-                  <TableHead className="text-right">Unresolved</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {runs.map((run) => (
-                  <TableRow key={run.id}>
-                    <TableCell className="font-medium text-foreground">{run.runLabel}</TableCell>
-                    <TableCell className="font-financial text-xs text-muted-foreground">
-                      {run.executedAt}
-                    </TableCell>
-                    <TableCell className="text-right font-financial text-xs font-semibold text-emerald-700">
-                      {run.confirmedMatches}
-                    </TableCell>
-                    <TableCell className="text-right font-financial text-xs font-semibold text-sky-700">
-                      {run.suggestedCandidates}
-                    </TableCell>
-                    <TableCell className="text-right font-financial text-xs font-semibold text-amber-700">
-                      {run.unresolvedCount}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
+    <Card className="border-[#d7e8dd]">
+      <CardHeader className="border-b border-[#e1eee5] bg-[#f8fcf9] pb-4"><CardTitle>Matching policy</CardTitle><CardDescription>Evidence is deterministic. The server decides candidates; the accountant decides whether a suggestion becomes an allocation.</CardDescription></CardHeader>
+      <CardContent className="grid gap-3 pt-4 md:grid-cols-2">
+        {MATCHING_RULES.map(rule=><div key={rule.step} className="rounded-xl border border-border/80 bg-white p-4 shadow-[0_1px_4px_rgba(23,40,32,0.025)] space-y-2"><div className="flex items-center justify-between gap-2"><span className="text-xs font-bold text-[#08743f]">{rule.step}: {rule.name}</span><Badge variant="neutral">{rule.confidence}</Badge></div><p className="text-xs leading-relaxed text-muted-foreground">{rule.policy}</p></div>)}
+      </CardContent>
+    </Card>
+
+    <Card className="overflow-hidden">
+      <CardHeader className="border-b border-border/70 bg-[#fbfdfb] pb-4"><CardTitle>Reconciliation run history</CardTitle><CardDescription>Immutable run records, counts and date windows for this business.</CardDescription></CardHeader>
+      <CardContent className="p-0">
+        {isBusinessLoading?<div className="p-6"><LoadingState label="Loading client businesses..."/></div>:isUnavailable?<div className="p-6"><ErrorState title="Unable to load client businesses" description="The business directory could not be retrieved. No demonstration records are substituted." onRetry={retryBusinessDirectory}/></div>:!selectedBusinessId?<div className="p-6"><BusinessRequiredState title="Add a client business before reconciling" description="Reconciliation run history is tied to a client business. Add one, import its M-Pesa statement and invoices, then run reconciliation."/></div>:runsQuery.isPending?<div className="p-6"><LoadingState label="Loading reconciliation runs..."/></div>:runsQuery.isError?<div className="p-6"><ErrorState onRetry={()=>void runsQuery.refetch()}/></div>:!runsQuery.data?.length?<div className="p-6"><EmptyState title="No reconciliation runs yet" description="Import a payment statement and invoices, then run reconciliation to create the first run."/></div>:
+          <Table><TableHeader><TableRow><TableHead>Run</TableHead><TableHead>Period</TableHead><TableHead>Executed</TableHead><TableHead className="text-right">Matched</TableHead><TableHead className="text-right">Suggested</TableHead><TableHead className="text-right">Unmatched</TableHead><TableHead/></TableRow></TableHeader><TableBody>{runsQuery.data.map(run=><TableRow key={run.id} data-state={selectedRunId===run.id?"selected":undefined}><TableCell><div className="font-medium">{run.status.replaceAll("_"," ")}</div><div className="font-mono text-[10px] text-muted-foreground">{run.id.slice(0,8)}</div></TableCell><TableCell className="text-xs">{run.periodStart&&run.periodEnd?`${run.periodStart} to ${run.periodEnd}`:"All available dates"}</TableCell><TableCell className="text-xs text-muted-foreground">{new Date(run.startedAt).toLocaleString()}</TableCell><TableCell className="text-right font-mono">{run.matchedCount}</TableCell><TableCell className="text-right font-mono">{run.suggestedCount}</TableCell><TableCell className="text-right font-mono">{run.unmatchedCount}</TableCell><TableCell><Button size="sm" variant={selectedRunId===run.id?"secondary":"outline"} onClick={()=>setSelectedRunId(run.id)}>Open</Button></TableCell></TableRow>)}</TableBody></Table>}
+      </CardContent>
+    </Card>
+
+    {selectedRunId?<Card>
+      <CardHeader className="border-b border-border/70 pb-4"><CardTitle>Run details</CardTitle><CardDescription>Review match proposals and persisted result explanations. Accepting a proposal creates a real allocation.</CardDescription></CardHeader>
+      <CardContent className="space-y-6 pt-4">
+        {detailQuery.isPending?<LoadingState label="Loading run details..."/>:detailQuery.isError?<ErrorState onRetry={()=>void detailQuery.refetch()}/>:detailQuery.data?<>
+          <div className="grid gap-3 sm:grid-cols-4"><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Transactions</p><p className="font-mono text-lg">{detailQuery.data.run.transactionCount}</p></div><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Invoices</p><p className="font-mono text-lg">{detailQuery.data.run.invoiceCount}</p></div><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Matched</p><p className="font-mono text-lg">{detailQuery.data.run.matchedCount}</p></div><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Suggested</p><p className="font-mono text-lg">{detailQuery.data.run.suggestedCount}</p></div></div>
+          <section className="space-y-3"><div><h3 className="text-sm font-semibold">Match proposals</h3><p className="text-xs text-muted-foreground">Suggested allocations require an explicit decision.</p></div>
+            {detailQuery.data.proposals.length===0?<EmptyState title="No match proposals" description="This run did not identify any eligible payment-to-invoice candidates."/>:<div className="space-y-3">{detailQuery.data.proposals.map(proposal=><div key={proposal.id} className="rounded-lg border border-border p-4 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><Badge variant="neutral">{proposal.status.replaceAll("_"," ")}</Badge><Badge variant="neutral">{proposal.confidence}</Badge><span className="text-xs text-muted-foreground">{proposal.matchRule.replaceAll("_"," ")}</span></div><span className="font-mono text-sm font-semibold">{formatMoneyMinorUnits(proposal.proposedAmountMinor)}</span></div><div className="grid gap-3 rounded-md bg-muted/30 p-3 text-xs sm:grid-cols-2">
+                <div className="space-y-1.5"><p className="font-semibold text-foreground">Payment received</p><p><span className="text-muted-foreground">M-Pesa receipt:</span> <span className="font-mono font-semibold">{proposal.transaction?.receiptCode??"Receipt unavailable"}</span></p><p><span className="text-muted-foreground">Payer:</span> {proposal.transaction?.payerName??"Name not provided"}</p><p><span className="text-muted-foreground">Payment reference:</span> <span className="font-mono">{proposal.transaction?.accountReference??"Not provided"}</span></p><p><span className="text-muted-foreground">Paid on:</span> {proposal.transaction?.transactionAt?new Date(proposal.transaction.transactionAt).toLocaleString("en-KE",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Nairobi"}):proposal.transaction?.transactionDate??"Date unavailable"}</p></div>
+                <div className="space-y-1.5"><p className="font-semibold text-foreground">Invoice to allocate against</p><p className="text-sm font-semibold">{proposal.invoice?.invoiceNumber??"Invoice details unavailable"}</p><p><span className="text-muted-foreground">Customer:</span> {proposal.invoice?.customerName??"Customer not linked"}</p><p><span className="text-muted-foreground">Invoice reference:</span> <span className="font-mono">{proposal.invoice?.paymentReference??"Not provided"}</span></p><p><span className="text-muted-foreground">Invoice total:</span> {proposal.invoice?.amountDueMinor?formatMoneyMinorUnits(proposal.invoice.amountDueMinor):"Unavailable"}</p><p><span className="text-muted-foreground">Outstanding before allocation:</span> <span className="font-semibold">{proposal.invoice?.projectedOutstandingMinor?formatMoneyMinorUnits(proposal.invoice.projectedOutstandingMinor):"Unavailable"}</span></p><p><span className="text-muted-foreground">Due date:</span> {proposal.invoice?.dueDate??"Not set"}</p></div>
+              </div>{reasons(proposal.explanation).map((reason,index)=><p key={index} className="text-xs leading-relaxed text-muted-foreground">{reason}</p>)}
+              {pendingProposal(proposal.status)?<div className="flex flex-col gap-2 border-t border-border/70 pt-3 sm:flex-row sm:items-end"><Button size="sm" onClick={()=>accept(proposal.id)} disabled={acceptProposal.isPending}><ShieldAlert className="h-3.5 w-3.5"/>Accept and allocate</Button><div className="flex min-w-0 flex-1 gap-2"><Input aria-label={`Rejection reason for proposal ${proposal.id}`} placeholder="Reason for rejecting this proposal" value={rejectionReasons[proposal.id]??""} onChange={event=>setRejectionReasons(current=>({...current,[proposal.id]:event.target.value}))}/><Button size="sm" variant="outline" onClick={()=>reject(proposal.id)} disabled={rejectProposal.isPending||(rejectionReasons[proposal.id]?.trim().length??0)<3}>Reject</Button></div></div>:null}
+            </div>)}</div>}
+            {acceptProposal.isError?<p role="alert" className="text-sm text-destructive">{acceptProposal.error.message}</p>:null}{rejectProposal.isError?<p role="alert" className="text-sm text-destructive">{rejectProposal.error.message}</p>:null}
+          </section>
+          <section className="space-y-3"><div><h3 className="text-sm font-semibold">Reconciliation results</h3><p className="text-xs text-muted-foreground">Unmatched and unpaid results remain visible with their reason codes.</p></div>{detailQuery.data.results.length===0?<p className="text-xs text-muted-foreground">No result rows were recorded for this run.</p>:<Table><TableHeader><TableRow><TableHead>Outcome</TableHead><TableHead>Reason</TableHead><TableHead>Details</TableHead><TableHead className="text-right">Outstanding</TableHead></TableRow></TableHeader><TableBody>{detailQuery.data.results.map(result=><TableRow key={result.id}><TableCell><Badge variant="neutral">{result.outcome.replaceAll("_"," ")}</Badge></TableCell><TableCell className="font-mono text-xs">{result.reasonCode}</TableCell><TableCell className="max-w-md text-xs text-muted-foreground">{resultReason(result.reason)}</TableCell><TableCell className="text-right font-mono text-xs">{result.outstandingMinor?formatMoneyMinorUnits(result.outstandingMinor):"-"}</TableCell></TableRow>)}</TableBody></Table>}</section>
+        </>:null}
+      </CardContent>
+    </Card>:null}
+  </div>;
 }

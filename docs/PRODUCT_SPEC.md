@@ -1,10 +1,10 @@
-# PesaRecon
+# Ujumu
 ## Product Specification
 
 **Document:** PRODUCT_SPEC.md  
 **Version:** 0.1  
 **Status:** Draft for review  
-**Product:** PesaRecon  
+**Product:** Ujumu
 **Initial market:** Kenya  
 **Primary payment source:** M-Pesa  
 **Primary user:** Accountants and bookkeepers managing multiple businesses
@@ -13,15 +13,15 @@
 
 # 1. Product Overview
 
-## 1.1 What is PesaRecon?
+## 1.1 What is Ujumu?
 
-PesaRecon is a payment reconciliation workspace designed primarily for accountants and bookkeepers who manage financial records for multiple businesses.
+Ujumu is a payment reconciliation workspace designed primarily for accountants and bookkeepers who manage financial records for multiple businesses.
 
 It allows an accountant to import M-Pesa transaction records and expected payments, automatically identify reliable matches, investigate discrepancies, manually resolve uncertain records, and produce reconciliation reports.
 
 The product focuses on the reconciliation work that happens after payments have been received.
 
-PesaRecon is not an M-Pesa payment processor, mobile wallet, accounting system, or replacement for Safaricom's payment infrastructure.
+Ujumu is not an M-Pesa payment processor, mobile wallet, accounting system, or replacement for Safaricom's payment infrastructure.
 
 ## 1.2 The Problem
 
@@ -38,7 +38,7 @@ Accountants must establish:
 
 This process can become time-consuming when an accountant manages several businesses with different payment accounts and record formats.
 
-PesaRecon aims to reduce manual matching work while preserving human control over uncertain financial decisions.
+Ujumu aims to reduce manual matching work while preserving human control over uncertain financial decisions.
 
 ## 1.3 Product Goal
 
@@ -55,7 +55,7 @@ Build a reliable reconciliation workspace that enables an accountant to:
 
 ## 1.4 Product Positioning
 
-PesaRecon is an accountant-oriented reconciliation and exception-management tool.
+Ujumu is an accountant-oriented reconciliation and exception-management tool.
 
 Its differentiation is not simply converting M-Pesa statements into spreadsheets or generating invoices.
 
@@ -84,7 +84,7 @@ The product must make switching between client businesses straightforward withou
 
 ## 2.2 Secondary User: Business Owner
 
-A business owner may eventually use PesaRecon to monitor their own business's payment reconciliation.
+A business owner may eventually use Ujumu to monitor their own business's payment reconciliation.
 
 This is a future expansion path, not the primary workflow for the initial release.
 

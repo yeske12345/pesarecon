@@ -1,0 +1,81 @@
+import * as React from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { Link, useNavigate } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useAuth } from "../auth-context";
+
+const schema = z.object({
+  fullName: z.string().trim().min(2, "Enter your full name.").max(255),
+  email: z.string().trim().email("Enter a valid email address."),
+  password: z.string().min(8, "Use at least 8 characters.").max(128),
+});
+type FormValues = z.infer<typeof schema>;
+
+export function RegisterPage() {
+  const navigate = useNavigate();
+  const { register: createAccount } = useAuth();
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<FormValues>({ resolver: zodResolver(schema) });
+
+  const onSubmit = async (values: FormValues) => {
+    setSubmitError(null);
+    try {
+      await createAccount(values);
+      navigate("/workspace/setup", { replace: true });
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : "Unable to create your account.");
+    }
+  };
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
+      <div className="w-full max-w-md space-y-5">
+        <div className="space-y-1 text-center">
+          <img src="/ujumu-logo.svg" alt="Ujumu" className="mx-auto h-36 w-auto" />
+          <p className="text-xs text-muted-foreground">M-Pesa reconciliation for accountants</p>
+        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Create your account</CardTitle>
+            <CardDescription>Start with your own secure workspace.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
+              <div className="space-y-1.5">
+                <Label htmlFor="register-name">Full name</Label>
+                <Input id="register-name" autoComplete="name" {...register("fullName")} />
+                {errors.fullName && <p className="text-xs text-destructive">{errors.fullName.message}</p>}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="register-email">Email</Label>
+                <Input id="register-email" type="email" autoComplete="email" {...register("email")} />
+                {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="register-password">Password</Label>
+                <Input id="register-password" type="password" autoComplete="new-password" {...register("password")} />
+                {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
+              </div>
+              {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
+              <Button type="submit" className="w-full" disabled={isSubmitting}>
+                {isSubmitting ? "Creating account..." : "Create account"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+        <p className="text-center text-sm text-muted-foreground">
+          Already have an account? <Link className="font-medium text-primary hover:underline" to="/login">Sign in</Link>
+        </p>
+      </div>
+    </main>
+  );
+}

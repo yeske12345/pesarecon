@@ -1,0 +1,3 @@
+DROP INDEX "transactions_business_id_source_fingerprint_idx";--> statement-breakpoint
+CREATE UNIQUE INDEX "transactions_business_id_source_fingerprint_unique" ON "transactions" USING btree ("business_id","source_fingerprint");--> statement-breakpoint
+CREATE UNIQUE INDEX "transactions_business_id_receipt_code_unique" ON "transactions" USING btree ("business_id","receipt_code") WHERE "transactions"."receipt_code" IS NOT NULL;

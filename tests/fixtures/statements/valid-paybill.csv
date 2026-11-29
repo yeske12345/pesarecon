@@ -1,0 +1,5 @@
+Receipt Number,Completion Time,Details,Paid In,Withdrawn,Account Reference,Phone Number,Other Party
+SYNTH00001,2026-11-20 09:00:00,Customer payment,4000.00,0.00,ORDER-1001,254700000001,Test Customer One
+SYNTH00002,2026-11-20 10:15:00,Customer payment,6000.00,0.00,ORDER-1001,254700000001,Test Customer One
+SYNTH00003,2026-11-20 11:30:00,Customer payment,12000.00,0.00,ORDER-1003,254700000002,Test Customer Two
+SYNTH00004,2026-11-20 12:45:00,Customer payment,2500.50,0.00,,254700000003,Test Customer Three

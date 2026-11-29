@@ -1,7 +1,7 @@
-# PesaRecon - Agent Instructions
+# Ujumu - Agent Instructions
 
 ## 1. Project Mission
-PesaRecon is an accountant/bookkeeper-first, multi-client M-Pesa reconciliation platform.
+Ujumu is an accountant/bookkeeper-first, multi-client M-Pesa reconciliation platform.
 Its purpose is to import payment and invoice records, match transactions reliably,
 identify discrepancies, support human review, and produce reconciliation reports.
 

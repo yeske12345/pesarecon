@@ -1,0 +1,3 @@
+ALTER TABLE "import_batches" ADD COLUMN "source_headers" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "import_batches" ADD COLUMN "worksheet_name" varchar(255);--> statement-breakpoint
+CREATE UNIQUE INDEX "import_batches_business_type_account_file_hash_unique" ON "import_batches" USING btree ("business_id","import_type","payment_account_id","file_hash") WHERE "import_batches"."payment_account_id" IS NOT NULL;

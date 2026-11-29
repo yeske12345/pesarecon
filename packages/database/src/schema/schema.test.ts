@@ -49,4 +49,17 @@ describe("database schema organisation", () => {
     expect(transactionColumns.createdAt.dataType).toBe("date");
     expect(transactionColumns.createdAt.columnType).toBe("PgTimestamp");
   });
+
+  it("supports idempotent allocations and links accepted proposals", () => {
+    const allocationColumns = getTableColumns(allocations);
+    expect(allocationColumns.matchProposalId).toBeDefined();
+    expect(allocationColumns.idempotencyKey.notNull).toBe(true);
+    expect(allocationColumns.requestFingerprint.notNull).toBe(true);
+  });
+
+  it("supports idempotent append-only allocation reversals", () => {
+    const reversalColumns = getTableColumns(allocationReversals);
+    expect(reversalColumns.idempotencyKey.notNull).toBe(true);
+    expect(reversalColumns.requestFingerprint.notNull).toBe(true);
+  });
 });

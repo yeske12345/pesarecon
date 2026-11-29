@@ -7,3 +7,18 @@ coverage/
 *.log
 *.tsbuildinfo
 .DS_Store
+
+# Local agent execution ledgers and scratch artifacts
+.superpowers/
+
+# Private statement and invoice uploads (never commit client files)
+apps/api/var/uploads/
+
+# Local synthetic demo login credentials
+.demo-credentials.json
+
+# Temporary local database/upload backup rehearsals
+backups/
+
+# Local browser QA screenshots (may contain workspace or synthetic data)
+scripts/.qa-*.png

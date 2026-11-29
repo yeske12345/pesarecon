@@ -1,0 +1,82 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "./App";
+
+const userRecord = {
+  id: "user-1",
+  email: "accountant@example.test",
+  fullName: "Jane Accountant",
+  isActive: true,
+  createdAt: "2026-11-28T10:00:00.000Z",
+};
+
+function response(status: number, body: unknown) {
+  return Promise.resolve({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  } as Response);
+}
+
+const fetchMock = vi.fn<typeof fetch>();
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("authenticated beta entry flow", () => {
+  it("signs in, creates a workspace, and enters the protected application", async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url.endsWith("/auth/me")) return response(401, { error: { code: "UNAUTHORIZED" } });
+      if (url.endsWith("/auth/login")) {
+        return response(200, { data: { user: userRecord, session: { id: "session-1" } } });
+      }
+      if (url.endsWith("/workspaces") && method === "GET") {
+        return response(200, { data: { workspaces: [] } });
+      }
+      if (url.endsWith("/workspaces") && method === "POST") {
+        return response(201, {
+          data: {
+            workspace: {
+              id: "workspace-1",
+              name: "Jane's Practice",
+              role: "OWNER",
+              createdAt: "2026-11-28T10:00:00.000Z",
+            },
+          },
+        });
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    });
+
+    window.history.replaceState({}, "", "/login");
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: "Sign in to Ujumu" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Email"), "accountant@example.test");
+    await user.type(screen.getByLabelText("Password"), "Password!123");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("heading", { name: "Set up your workspace" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Workspace name"), "Jane's Practice");
+    await user.click(screen.getByRole("button", { name: "Create workspace" }));
+
+    expect(await screen.findByRole("heading", { name: "Reconciliation Dashboard" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/v1/workspaces",
+        expect.objectContaining({ method: "POST" })
+      );
+    });
+  }, 15_000);
+});

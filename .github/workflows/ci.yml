@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, beta-build]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: ujumu_test
+          POSTGRES_USER: ujumu
+          POSTGRES_PASSWORD: ujumu
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ujumu -d ujumu_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ujumu:ujumu@localhost:5432/ujumu_test
+      NODE_ENV: test
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply database migrations
+        run: pnpm db:migrate
+
+      - name: Build workspace
+        run: pnpm -r build
+
+      - name: Typecheck workspace
+        run: pnpm -r typecheck
+
+      - name: Run unit and PostgreSQL integration tests
+        run: pnpm test
+
+      - name: Check migration history
+        run: pnpm db:check

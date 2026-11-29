@@ -5,7 +5,7 @@ import type {
   PaymentAccountSummary,
   ReconciliationSummaryMetrics,
   TransactionPreviewItem,
-} from "@pesarecon/shared";
+} from "@ujumu/shared";
 
 /**
  * Synthetic demonstration dataset for Milestone M0.1 UI preview.
@@ -101,6 +101,7 @@ export const DEMO_SUMMARIES_BY_BUSINESS: Record<string, ReconciliationSummaryMet
     businessId: "biz-savannah",
     periodLabel: "Nov 1 – Nov 28, 2026",
     totalImportedMinor: "184520000", // KES 1,845,200.00
+    reversedMinor: "0",
     matchedMinor: "158200000", // KES 1,582,000.00
     unmatchedMinor: "26320000", // KES 263,200.00
     outstandingInvoicesMinor: "41850000", // KES 418,500.00
@@ -113,6 +114,7 @@ export const DEMO_SUMMARIES_BY_BUSINESS: Record<string, ReconciliationSummaryMet
     businessId: "biz-kileleshwa",
     periodLabel: "Nov 1 – Nov 28, 2026",
     totalImportedMinor: "92400000", // KES 924,000.00
+    reversedMinor: "0",
     matchedMinor: "84100000", // KES 841,000.00
     unmatchedMinor: "8300000", // KES 83,000.00
     outstandingInvoicesMinor: "14200000", // KES 142,000.00
@@ -125,6 +127,7 @@ export const DEMO_SUMMARIES_BY_BUSINESS: Record<string, ReconciliationSummaryMet
     businessId: "biz-nairobi-print",
     periodLabel: "Nov 1 – Nov 28, 2026",
     totalImportedMinor: "67850000", // KES 678,500.00
+    reversedMinor: "0",
     matchedMinor: "64500000", // KES 645,000.00
     unmatchedMinor: "3350000", // KES 33,500.00
     outstandingInvoicesMinor: "9600000", // KES 96,000.00

@@ -9,6 +9,7 @@ import type {
   TransactionDirection,
   TransactionReconciliationStatus,
   TransactionType,
+  BusinessMembershipRole,
 } from "../enums/index.js";
 
 export * from "./api.js";
@@ -31,12 +32,14 @@ export interface ClientBusinessSummary {
   unreconciledCount: number;
   openExceptionsCount: number;
   isActive: boolean;
+  accessRole?: BusinessMembershipRole | "WORKSPACE_OWNER";
 }
 
 export interface ReconciliationSummaryMetrics {
   businessId: string;
   periodLabel: string;
   totalImportedMinor: MinorUnitsJson;
+  reversedMinor: MinorUnitsJson;
   matchedMinor: MinorUnitsJson;
   unmatchedMinor: MinorUnitsJson;
   outstandingInvoicesMinor: MinorUnitsJson;
@@ -59,6 +62,7 @@ export interface TransactionPreviewItem {
   amountMinor: MinorUnitsJson;
   unallocatedMinor: MinorUnitsJson;
   status: TransactionReconciliationStatus;
+  reversalOfTransactionId?: string | null;
 }
 
 export interface ExceptionPreviewItem {
@@ -80,3 +84,5 @@ export interface InvoicePreviewItem {
   outstandingMinor: MinorUnitsJson;
   status: InvoiceStatus;
 }
+
+export * from "./imports.js";

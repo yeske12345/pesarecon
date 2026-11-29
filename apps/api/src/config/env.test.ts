@@ -8,8 +8,12 @@ describe("environment configuration", () => {
     expect(env.PORT).toBe(4000);
     expect(env.LOG_LEVEL).toBe("info");
     expect(env.TRUST_PROXY).toBe(false);
-    expect(env.REQUEST_BODY_LIMIT_BYTES).toBe(1_048_576);
+    expect(env.REQUEST_BODY_LIMIT_BYTES).toBe(12_582_912);
     expect(env.DATABASE_URL).toBeUndefined();
+    expect(env.IMPORT_UPLOAD_DIRECTORY).toBe("var/uploads");
+    expect(env.IMPORT_MAX_FILE_SIZE_BYTES).toBe(10 * 1024 * 1024);
+    expect(env.IMPORT_MAX_ROWS).toBe(50_000);
+    expect(env.IMPORT_MAX_COLUMNS).toBe(100);
   });
 
   it("parses boolean environment values without treating 'false' as truthy", () => {
@@ -32,6 +36,12 @@ describe("environment configuration", () => {
     expect(() =>
       loadEnv({ DATABASE_URL: "mysql://user:pass@localhost:3306/db" })
     ).toThrow(EnvironmentValidationError);
+  });
+
+  it("rejects unsafe import limits and accepts an isolated upload directory", () => {
+    expect(loadEnv({ IMPORT_UPLOAD_DIRECTORY: "./private-imports", IMPORT_MAX_FILE_SIZE_BYTES: "5242880", IMPORT_MAX_ROWS: "20000" })).toMatchObject({ IMPORT_UPLOAD_DIRECTORY: "./private-imports", IMPORT_MAX_FILE_SIZE_BYTES: 5_242_880, IMPORT_MAX_ROWS: 20_000 });
+    expect(() => loadEnv({ IMPORT_MAX_FILE_SIZE_BYTES: "0" })).toThrow(EnvironmentValidationError);
+    expect(() => loadEnv({ IMPORT_MAX_ROWS: "-1" })).toThrow(EnvironmentValidationError);
   });
 
   it("rejects invalid ports and log levels", () => {

@@ -1,24 +1,28 @@
 {
-  "name": "@pesarecon/api",
+  "name": "@ujumu/api",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "main": "./dist/server.js",
   "scripts": {
-    "dev": "pnpm --filter @pesarecon/api^... build && tsx watch src/server.ts",
+    "dev": "pnpm --filter @ujumu/api^... build && tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
-    "typecheck": "pnpm --filter @pesarecon/shared build && pnpm --filter @pesarecon/database build && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "typecheck": "pnpm --filter @ujumu/shared build && pnpm --filter @ujumu/database build && pnpm --filter @ujumu/reconciliation build && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "echo \"TypeScript strict checks cover @pesarecon/api\"",
+    "lint": "echo \"TypeScript strict checks cover @ujumu/api\"",
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@pesarecon/database": "workspace:*",
-    "@pesarecon/shared": "workspace:*",
+    "@fastify/multipart": "^10.1.9",
+    "@ujumu/database": "workspace:*",
+    "@ujumu/reconciliation": "workspace:*",
+    "@ujumu/shared": "workspace:*",
+    "csv-parse": "^7.0.3",
+    "exceljs": "^4.4.0",
     "fastify": "^5.12.8",
-    "zod": "^3.24.2"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",

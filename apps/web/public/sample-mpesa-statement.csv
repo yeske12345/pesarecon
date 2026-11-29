@@ -1,0 +1,6 @@
+Receipt No.,Completion Time,Details,Paid In,Withdrawn,Balance,Transaction Status,Other Party,Phone Number,Account
+QX123ABC45,28/11/2026 09:15:00,Customer payment,1500.00,0.00,1500.00,Completed,Jane Wanjiku,,ORDER-001
+QX123ABC46,28/11/2026 10:05:00,Customer payment,2500.00,0.00,4000.00,Completed,John Otieno,,ORDER-002
+QX123ABC47,28/11/2026 11:20:00,Cash withdrawal,0.00,500.00,3500.00,Completed,Business Owner,,
+QX123ABC48,28/11/2026 12:30:00,Reversal,0.00,1500.00,2000.00,Completed,Safaricom,,ORDER-001
+QX123ABC45,28/11/2026 09:15:00,Duplicate receipt example,1500.00,0.00,1500.00,Completed,Jane Wanjiku,,ORDER-001
