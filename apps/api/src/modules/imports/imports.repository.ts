@@ -136,7 +136,7 @@ export function createPostgresImportsRepository(database: DatabaseClient): Impor
       const rows = await sql<Array<{ receiptCode: string }>>`
         SELECT receipt_code AS "receiptCode" FROM transactions
         WHERE business_id = ${businessId}
-          AND receipt_code = ANY(${receiptCodes})
+          AND UPPER(BTRIM(receipt_code)) = ANY(${receiptCodes})
       `;
       return rows.map((row) => row.receiptCode);
     },
@@ -233,10 +233,24 @@ export function createPostgresImportsRepository(database: DatabaseClient): Impor
           FOR UPDATE OF ib
         `;
         if (!batch) return null;
+        const [candidateRow] = await tx<Array<{ normalizedData: Record<string, unknown> | null; errorDetails: Array<{ candidateTransactions?: Array<{ transactionId?: string }> }> | null }>>`
+          SELECT normalized_data AS "normalizedData", error_details AS "errorDetails"
+          FROM import_rows
+          WHERE business_id = ${input.businessId} AND import_batch_id = ${input.batchId}
+            AND id = ${input.rowId} AND status = 'POSSIBLE_DUPLICATE'
+          FOR UPDATE
+        `;
+        if (!candidateRow) return null;
+        const reviewedDuplicateTransactionIds = (candidateRow.errorDetails ?? [])
+          .flatMap((error) => error.candidateTransactions ?? [])
+          .flatMap((candidate) => candidate.transactionId ? [candidate.transactionId] : []);
         const newStatus = input.decision === "IMPORT" ? "VALID" : "DUPLICATE";
         const errors = input.decision === "IMPORT" ? [] : [{ code: "DUPLICATE_CONFIRMED_BY_USER", message: "The reviewer chose not to import this possible duplicate." }];
         const [row] = await tx<{ id: string }[]>`
-          UPDATE import_rows SET status = ${newStatus}, error_details = ${JSON.stringify(errors)}::jsonb
+          UPDATE import_rows SET status = ${newStatus}, error_details = ${JSON.stringify(errors)}::jsonb,
+            normalized_data = CASE WHEN ${input.decision === "IMPORT"}
+              THEN jsonb_set(normalized_data, '{reviewedDuplicateTransactionIds}', ${JSON.stringify(reviewedDuplicateTransactionIds)}::jsonb, true)
+              ELSE normalized_data END
           WHERE business_id = ${input.businessId} AND import_batch_id = ${input.batchId}
             AND id = ${input.rowId} AND status = 'POSSIBLE_DUPLICATE'
           RETURNING id
@@ -272,6 +286,15 @@ export function createPostgresImportsRepository(database: DatabaseClient): Impor
         `;
         if (!batch || !batch.paymentAccountId) return null;
         if (batch.possibleDuplicateRows > 0) throw new ConflictError("Review all possible duplicate rows before confirming this import.");
+
+        // Serialize confirmations for a business. Without this lock, two separately
+        // validated batches containing the same receipt-less payment can both observe
+        // an empty ledger and insert duplicates because their batch/row fingerprints differ.
+        const [business] = await tx<{ id: string }[]>`
+          SELECT id FROM businesses WHERE id = ${businessId} AND is_active = true FOR UPDATE
+        `;
+        if (!business) return null;
+
         const rows = await tx<Array<{ importRowId: string; rowNumber: number; normalizedData: Record<string, unknown> }>>`
           SELECT id AS "importRowId", row_number AS "rowNumber", normalized_data AS "normalizedData"
           FROM import_rows
@@ -280,6 +303,41 @@ export function createPostgresImportsRepository(database: DatabaseClient): Impor
           ORDER BY row_number ASC
         `;
         if (rows.length === 0) throw new ConflictError("There are no valid rows to import. Correct the mapping or upload a different statement.");
+
+        // Receipt-less rows use amount + payer + time as a review heuristic, not a
+        // uniqueness key. Recheck under the business lock so overlapping confirmations
+        // cannot bypass the preview-time possible-duplicate review.
+        const receiptlessCandidates = rows.flatMap((row) => {
+          const data = row.normalizedData as { receiptCode?: string | null; amountMinor?: string; payerPhone?: string | null; transactionAt?: string | null; direction?: string; reviewedDuplicateTransactionIds?: string[] };
+          return !data.receiptCode?.trim() && data.payerPhone && data.transactionAt && data.amountMinor && data.direction
+            ? [{ row_number: row.rowNumber, amount_minor: data.amountMinor, payer_phone: data.payerPhone, transaction_at: data.transactionAt, direction: data.direction, reviewed_duplicate_transaction_ids: data.reviewedDuplicateTransactionIds ?? [] }]
+            : [];
+        });
+        if (receiptlessCandidates.length > 0) {
+          const possibleDuplicates = await tx<Array<{ rowNumber: number }>>`
+            WITH incoming AS (
+              SELECT * FROM jsonb_to_recordset(${JSON.stringify(receiptlessCandidates)}::jsonb) AS candidate(
+                row_number integer, amount_minor text, payer_phone text, transaction_at timestamptz, direction varchar,
+              reviewed_duplicate_transaction_ids jsonb
+              )
+            )
+            SELECT DISTINCT incoming.row_number AS "rowNumber"
+            FROM incoming
+            INNER JOIN transactions t ON t.business_id = ${businessId}
+              AND t.amount_minor = incoming.amount_minor::bigint
+              AND t.payer_phone = incoming.payer_phone
+              AND t.direction = incoming.direction
+              AND t.transaction_at BETWEEN incoming.transaction_at - INTERVAL '2 minutes'
+                AND incoming.transaction_at + INTERVAL '2 minutes'
+              AND NOT (COALESCE(incoming.reviewed_duplicate_transaction_ids, '[]'::jsonb) ? t.id::text)
+            ORDER BY "rowNumber"
+          `;
+          if (possibleDuplicates.length > 0) {
+            throw new ConflictError("A receipt-less payment now resembles a transaction imported after this batch was reviewed. Validate the import again and resolve the possible duplicate before confirming.", {
+              rowNumbers: possibleDuplicates.map((row) => row.rowNumber),
+            });
+          }
+        }
 
         let insertedCount = 0;
         const lateDuplicateIds: string[] = [];

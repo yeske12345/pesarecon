@@ -153,7 +153,7 @@ export function createPostgresAccountantOperationsRepository(database:DatabaseCl
       if(input.reviewType==="ETIMS_BANK"&&!input.bankEntryId)throw new ValidationError("A bank entry is required for an eTIMS bank match.");
       if(input.status==="CONFIRMED"&&!["MPESA_SETTLEMENT","ETIMS_BANK"].includes(input.reviewType))throw new ValidationError("Only evidence matches can be confirmed.");
       return sql.begin(async tx=>{
-        const access=await tx.unsafe("SELECT b.workspace_id AS workspaceid FROM businesses b WHERE b.id=$1 AND b.is_active=true AND ("+manage+") LIMIT 1",[input.businessId,input.userId]) as Array<{workspaceid:string}>;
+        const access=await tx.unsafe("SELECT b.workspace_id AS workspaceid,b.timezone FROM businesses b WHERE b.id=$1 AND b.is_active=true AND ("+manage+") LIMIT 1",[input.businessId,input.userId]) as Array<{workspaceid:string;timezone:string}>;
         if(!access[0])return null;
         let bank:{transactiondate:string;creditminor:string;debitminor:string;classification:string}|null=null;
         let etims:{invoicedate:string;reporttype:string;transactiontype:string;totalminor:string}|null=null;
@@ -181,7 +181,7 @@ export function createPostgresAccountantOperationsRepository(database:DatabaseCl
         const ids=[...new Set(input.matchedMpesaTransactionIds)];
         if(input.status==="CONFIRMED"&&input.reviewType==="MPESA_SETTLEMENT"){
           if(!bank||bank.classification!=="MPESA_SETTLEMENT"||ids.length===0)throw new ValidationError("Select the M-Pesa receipts that make up this bank settlement.");
-          const rows=await tx.unsafe("SELECT count(*)::int AS receiptcount,COALESCE(sum(t.amount_minor),0)::text AS totals FROM transactions t WHERE t.business_id=$1 AND t.id=ANY($2::uuid[]) AND t.transaction_type='PAYMENT' AND t.direction='CREDIT' AND t.reversal_of_transaction_id IS NULL AND NOT EXISTS(SELECT 1 FROM transactions reversed WHERE reversed.business_id=t.business_id AND reversed.reversal_of_transaction_id=t.id) AND t.transaction_at::date BETWEEN ($3::date - interval '1 day') AND ($3::date + interval '1 day')",[input.businessId,ids,bank.transactiondate]) as Array<{receiptcount:number;totals:string}>;
+          const rows=await tx.unsafe("SELECT count(*)::int AS receiptcount,COALESCE(sum(t.amount_minor),0)::text AS totals FROM transactions t WHERE t.business_id=$1 AND t.id=ANY($2::uuid[]) AND t.transaction_type='PAYMENT' AND t.direction='CREDIT' AND t.reversal_of_transaction_id IS NULL AND NOT EXISTS(SELECT 1 FROM transactions reversed WHERE reversed.business_id=t.business_id AND reversed.reversal_of_transaction_id=t.id) AND (t.transaction_at AT TIME ZONE $4::text)::date BETWEEN ($3::date - interval '1 day') AND ($3::date + interval '1 day')",[input.businessId,ids,bank.transactiondate,access[0].timezone]) as Array<{receiptcount:number;totals:string}>;
           if(Number(rows[0]?.receiptcount??0)!==ids.length||BigInt(rows[0]?.totals??"0")!==BigInt(bank.creditminor))throw new ConflictError("The selected M-Pesa receipts do not belong to this client/date window or do not add up to the bank settlement.");
         }
         if(input.status==="CONFIRMED"&&input.reviewType==="ETIMS_BANK"){
@@ -205,7 +205,7 @@ export function createPostgresAccountantOperationsRepository(database:DatabaseCl
     async getEvidence(businessId,period,userId) {
       if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))throw new ValidationError("Period must use YYYY-MM format.");
       const start=period+"-01";const end=new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7)),0)).toISOString().slice(0,10);
-      const access=await sql.unsafe("SELECT b.id FROM businesses b WHERE b.id=$1 AND ("+view+")",[businessId,userId]);if(!access.length)return null;
+      const access=await sql.unsafe("SELECT b.id,b.timezone FROM businesses b WHERE b.id=$1 AND ("+view+")",[businessId,userId]) as Array<{id:string;timezone:string}>;if(!access.length)return null;
       const bankRows=await sql.unsafe("SELECT x.id,x.transaction_date::text AS transactiondate,x.narration,x.reference,x.debit_minor::text AS debitminor,x.credit_minor::text AS creditminor,x.classification,NOT EXISTS(SELECT 1 FROM accountant_evidence_reviews rv WHERE rv.business_id=x.business_id AND rv.bank_entry_id=x.id AND rv.status IN ('CONFIRMED','EXPLAINED')) AS isreviewed FROM bank_statement_entries x WHERE x.business_id=$1 AND x.transaction_date BETWEEN $2 AND $3 ORDER BY x.transaction_date",[businessId,start,end]) as Array<{id:string;transactiondate:string;narration:string;reference:string|null;debitminor:string;creditminor:string;classification:NormalizedBankEntry["classification"];isreviewed:boolean}>;
       const bankEntries=bankRows.map(row=>({id:row.id,transactionDate:row.transactiondate,narration:row.narration,reference:row.reference,debitMinor:row.debitminor,creditMinor:row.creditminor,classification:row.classification,isReviewed:row.isreviewed}));
       const etimsRows=await sql.unsafe(`SELECT e.id,e.report_type AS reporttype,e.transaction_type AS transactiontype,e.invoice_date::text AS invoicedate,e.invoice_number AS invoicenumber,e.cu_invoice_number AS cuinvoicenumber,e.total_minor::text AS totalminor,
@@ -220,7 +220,7 @@ export function createPostgresAccountantOperationsRepository(database:DatabaseCl
         ORDER BY e.invoice_date`,[businessId,start,end]) as Array<{id:string;reporttype:"SALES"|"PURCHASES";transactiontype:"SALE"|"PURCHASE"|"CREDIT_NOTE";invoicedate:string;invoicenumber:string|null;cuinvoicenumber:string|null;totalminor:string;hasreviewissue:boolean}>;
       const etimsRecords=etimsRows.map(row=>({id:row.id,reportType:row.reporttype,transactionType:row.transactiontype,invoiceDate:row.invoicedate,invoiceNumber:row.invoicenumber,cuInvoiceNumber:row.cuinvoicenumber,totalMinor:row.totalminor,hasReviewIssue:row.hasreviewissue}));
 
-      const mpesaRows=await sql.unsafe("SELECT t.id,t.transaction_at::date::text AS transactiondate,t.receipt_code AS receiptcode,t.amount_minor::text AS amountminor FROM transactions t WHERE t.business_id=$1 AND t.transaction_type='PAYMENT' AND t.direction='CREDIT' AND t.reversal_of_transaction_id IS NULL AND NOT EXISTS(SELECT 1 FROM transactions reversed WHERE reversed.business_id=t.business_id AND reversed.reversal_of_transaction_id=t.id) AND t.transaction_at >= ($2::date - interval '1 day') AND t.transaction_at < ($3::date + interval '2 days') ORDER BY t.transaction_at",[businessId,start,end]) as Array<{id:string;transactiondate:string;receiptcode:string|null;amountminor:string}>;
+      const mpesaRows=await sql.unsafe("SELECT t.id,(t.transaction_at AT TIME ZONE $4::text)::date::text AS transactiondate,t.receipt_code AS receiptcode,t.amount_minor::text AS amountminor FROM transactions t WHERE t.business_id=$1 AND t.transaction_type='PAYMENT' AND t.direction='CREDIT' AND t.reversal_of_transaction_id IS NULL AND NOT EXISTS(SELECT 1 FROM transactions reversed WHERE reversed.business_id=t.business_id AND reversed.reversal_of_transaction_id=t.id) AND t.transaction_at >= (($2::date - interval '1 day')::timestamp AT TIME ZONE $4::text) AND t.transaction_at < (($3::date + interval '2 days')::timestamp AT TIME ZONE $4::text) ORDER BY t.transaction_at",[businessId,start,end,access[0]!.timezone]) as Array<{id:string;transactiondate:string;receiptcode:string|null;amountminor:string}>;
       const mpesaReceipts=mpesaRows.map(row=>({id:row.id,transactionDate:row.transactiondate,receiptCode:row.receiptcode,amountMinor:row.amountminor}));
       return {bankEntries,etimsRecords,mpesaReceipts};
     },
@@ -238,7 +238,7 @@ export function createPostgresAccountantOperationsRepository(database:DatabaseCl
           c.signed_off_at AS "signedOffAt",
           (SELECT count(*)::int FROM transactions t
             WHERE t.business_id=b.id AND t.transaction_type='PAYMENT' AND t.direction='CREDIT'
-              AND t.transaction_at >= $2::date AND t.transaction_at < ($3::date + interval '1 day')) AS "mpesaTransactions",
+              AND t.transaction_at >= ($2::date::timestamp AT TIME ZONE b.timezone) AND t.transaction_at < (($3::date + interval '1 day')::timestamp AT TIME ZONE b.timezone)) AS "mpesaTransactions",
           (SELECT count(*)::int FROM accountant_import_batches i
             WHERE i.business_id=b.id AND i.source_type='BANK_STATEMENT' AND i.status='COMPLETED'
               AND COALESCE(i.period_start,$2::date)<=$3::date AND COALESCE(i.period_end,$3::date)>=$2::date) AS "bankStatements",
@@ -311,7 +311,7 @@ export function createPostgresAccountantOperationsRepository(database:DatabaseCl
           const end=new Date(Date.UTC(Number(input.period.slice(0,4)),Number(input.period.slice(5,7)),0)).toISOString().slice(0,10);
           const rows=await tx.unsafe(`
             SELECT
-              (SELECT count(*)::int FROM transactions t WHERE t.business_id=b.id AND t.transaction_type='PAYMENT' AND t.direction='CREDIT' AND t.transaction_at >= $2::date AND t.transaction_at < ($3::date + interval '1 day')) AS "mpesaTransactions",
+              (SELECT count(*)::int FROM transactions t WHERE t.business_id=b.id AND t.transaction_type='PAYMENT' AND t.direction='CREDIT' AND t.transaction_at >= ($2::date::timestamp AT TIME ZONE b.timezone) AND t.transaction_at < (($3::date + interval '1 day')::timestamp AT TIME ZONE b.timezone)) AS "mpesaTransactions",
               (SELECT count(*)::int FROM accountant_import_batches i WHERE i.business_id=b.id AND i.source_type='BANK_STATEMENT' AND i.status='COMPLETED' AND COALESCE(i.period_start,$2::date)<=$3::date AND COALESCE(i.period_end,$3::date)>=$2::date) AS "bankStatements",
               (SELECT count(*)::int FROM accountant_import_batches i WHERE i.business_id=b.id AND i.source_type='ETIMS_SALES' AND i.status='COMPLETED' AND COALESCE(i.period_start,$2::date)<=$3::date AND COALESCE(i.period_end,$3::date)>=$2::date) AS "etimsSalesReports",
               (SELECT count(*)::int FROM accountant_import_batches i WHERE i.business_id=b.id AND i.source_type='ETIMS_PURCHASES' AND i.status='COMPLETED' AND COALESCE(i.period_start,$2::date)<=$3::date AND COALESCE(i.period_end,$3::date)>=$2::date) AS "etimsPurchaseReports",

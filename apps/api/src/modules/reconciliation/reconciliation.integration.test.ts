@@ -136,6 +136,14 @@ describeWithDatabase("reconciliation PostgreSQL integration", () => {
       const todayInKenya = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
       const dateFiltered = await repository.listRuns(business!.id, userIds[1]!, { page: 1, pageSize: 10, startDate: todayInKenya, endDate: todayInKenya });
       expect(dateFiltered).toMatchObject({ total: 5 });
+      await database.sql`UPDATE businesses SET timezone='America/Los_Angeles' WHERE id=${business!.id}`;
+      const [timezoneRun] = await database.sql`
+        INSERT INTO reconciliation_runs (business_id,initiated_by,status,idempotency_key,rules_version,transaction_count,invoice_count,matched_count,suggested_count,unmatched_count,started_at,completed_at)
+        VALUES (${business!.id},${userIds[0]!},'COMPLETED',${`timezone-run-${suffix}`},'v2',0,0,0,0,0,'2026-11-10T00:30:00Z','2026-11-10T00:30:01Z')
+        RETURNING id
+      `;
+      const timezoneDateFiltered = await repository.listRuns(business!.id,userIds[1]!,{page:1,pageSize:10,startDate:"2026-11-09",endDate:"2026-11-09"});
+      expect(timezoneDateFiltered).toMatchObject({total:1,runs:[expect.objectContaining({id:timezoneRun!.id})]});
       await expect(repository.loadInput({ businessId: business!.id, userId: userIds[1]! })).resolves.toBeNull();
       await expect(repository.loadInput({ businessId: otherBusiness!.id, userId: userIds[2]! })).resolves.toBeNull();
       await expect(repository.findRun(otherBusiness!.id, created!.run.id, userIds[0]!)).resolves.toBeNull();

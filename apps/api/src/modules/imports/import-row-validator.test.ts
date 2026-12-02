@@ -28,6 +28,11 @@ describe("M-Pesa import row validation", () => {
     expect(result).toMatchObject({ ok: true, data: { amountMinor: "30000", direction: "DEBIT", transactionType: "REVERSAL" } });
   });
 
+  it("keeps ordinary Business Till disbursements separate from reversal and customer-payment records", () => {
+    const result = normalizeImportRow(["QX-DISBURSE", "", "500.00", "Pay to mobile number"], { receiptCode: 0, paidIn: 1, withdrawn: 2, details: 3 });
+    expect(result).toMatchObject({ ok: true, data: { amountMinor: "50000", direction: "DEBIT", transactionType: "OTHER" } });
+  });
+
   it("normalizes Kenyan mobile numbers into the 254 country-code format", () => {
     const mapping: ImportColumnMapping = { amount: 0, direction: 1, payerPhone: 2 };
     expect(normalizeImportRow(["100", "CREDIT", "0712 345 678"], mapping)).toMatchObject({ ok: true, data: { payerPhone: "254712345678" } });
@@ -39,6 +44,15 @@ describe("M-Pesa import row validation", () => {
     expect(normalizeImportRow(["1,2O0.00", "CREDIT"], mapping)).toMatchObject({ ok: false });
     expect(normalizeImportRow(["100", "SIDEWAYS"], mapping)).toMatchObject({ ok: false });
     expect(normalizeImportRow(["100", "CREDIT"], { paidIn: 0, withdrawn: 1 })).toMatchObject({ ok: false });
+  });
+
+  it("accepts correctly grouped thousands and rejects malformed comma or space grouping", () => {
+    const mapping: ImportColumnMapping = { amount: 0, direction: 1 };
+    expect(normalizeImportRow(["KES 1,500.50", "CREDIT"], mapping)).toMatchObject({ ok: true, data: { amountMinor: "150050" } });
+    expect(normalizeImportRow(["1 500.50", "CREDIT"], mapping)).toMatchObject({ ok: true, data: { amountMinor: "150050" } });
+    for (const amount of ["12,34.00", "1,2,3.00", "1,,500.00", "12 34.00"]) {
+      expect(normalizeImportRow([amount, "CREDIT"], mapping), amount).toMatchObject({ ok: false });
+    }
   });
 
   it("requires a valid amount mapping and prevents one source column being mapped twice", () => {
@@ -56,5 +70,18 @@ describe("M-Pesa import row validation", () => {
   it("rejects out-of-range column indexes and invalid dates", () => {
     expect(validateColumnMapping({ amount: 2, direction: 0 }, ["Direction", "Amount"])).toContain("A mapped column no longer exists in the source file.");
     expect(normalizeImportRow(["100", "CREDIT", "not a date"], { amount: 0, direction: 1, transactionAt: 2 })).toMatchObject({ ok: false });
+  });
+
+  it("rejects impossible calendar dates instead of allowing JavaScript to roll them into another month", () => {
+    const mapping: ImportColumnMapping = { amount: 0, direction: 1, transactionAt: 2 };
+    for (const value of ["31/02/2026 09:00:00", "29/02/2025 09:00:00", "2026-02-31T09:00:00+03:00", "2025-02-29T09:00:00Z"]) {
+      expect(normalizeImportRow(["100", "CREDIT", value], mapping), value).toMatchObject({ ok: false });
+    }
+  });
+
+  it("rejects out-of-range clock times while accepting a valid leap day", () => {
+    const mapping: ImportColumnMapping = { amount: 0, direction: 1, transactionAt: 2 };
+    expect(normalizeImportRow(["100", "CREDIT", "2026-12-02T25:00:00+03:00"], mapping)).toMatchObject({ ok: false });
+    expect(normalizeImportRow(["100", "CREDIT", "29/02/2024 09:00:00"], mapping)).toMatchObject({ ok: true, data: { transactionAt: "2024-02-29T06:00:00.000Z" } });
   });
 });

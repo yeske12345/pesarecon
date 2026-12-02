@@ -462,15 +462,15 @@ export function createPostgresReconciliationRepository(database: DatabaseClient)
 
     async listRuns(businessId, userId, filters) {
       if (!(await canReadBusiness(businessId, userId))) return null;
-      const conditions = sql`business_id = ${businessId}
-        AND (${filters.startDate ?? null}::date IS NULL OR (started_at AT TIME ZONE 'Africa/Nairobi')::date >= ${filters.startDate ?? null}::date)
-        AND (${filters.endDate ?? null}::date IS NULL OR (started_at AT TIME ZONE 'Africa/Nairobi')::date <= ${filters.endDate ?? null}::date)`;
-      const [count] = await sql<{ total: number }[]>`SELECT COUNT(*)::int AS total FROM reconciliation_runs WHERE ${conditions}`;
+      const conditions = sql`rr.business_id = ${businessId}
+        AND (${filters.startDate ?? null}::date IS NULL OR (rr.started_at AT TIME ZONE b.timezone)::date >= ${filters.startDate ?? null}::date)
+        AND (${filters.endDate ?? null}::date IS NULL OR (rr.started_at AT TIME ZONE b.timezone)::date <= ${filters.endDate ?? null}::date)`;
+      const [count] = await sql<{ total: number }[]>`SELECT COUNT(*)::int AS total FROM reconciliation_runs rr INNER JOIN businesses b ON b.id = rr.business_id WHERE ${conditions}`;
       const rows = await sql<RunRow[]>`
-        SELECT id, business_id AS "businessId", initiated_by AS "initiatedBy", status, idempotency_key AS "idempotencyKey", rules_version AS "rulesVersion",
-          period_start AS "periodStart", period_end AS "periodEnd", transaction_count AS "transactionCount", invoice_count AS "invoiceCount",
-          matched_count AS "matchedCount", suggested_count AS "suggestedCount", unmatched_count AS "unmatchedCount", started_at AS "startedAt", completed_at AS "completedAt"
-        FROM reconciliation_runs WHERE ${conditions} ORDER BY started_at DESC, id DESC
+        SELECT rr.id, rr.business_id AS "businessId", rr.initiated_by AS "initiatedBy", rr.status, rr.idempotency_key AS "idempotencyKey", rr.rules_version AS "rulesVersion",
+          rr.period_start AS "periodStart", rr.period_end AS "periodEnd", rr.transaction_count AS "transactionCount", rr.invoice_count AS "invoiceCount",
+          rr.matched_count AS "matchedCount", rr.suggested_count AS "suggestedCount", rr.unmatched_count AS "unmatchedCount", rr.started_at AS "startedAt", rr.completed_at AS "completedAt"
+        FROM reconciliation_runs rr INNER JOIN businesses b ON b.id = rr.business_id WHERE ${conditions} ORDER BY rr.started_at DESC, rr.id DESC
         LIMIT ${filters.pageSize} OFFSET ${(filters.page - 1) * filters.pageSize}
       `;
       return { runs: rows.map(mapRun), total: count?.total ?? 0 };

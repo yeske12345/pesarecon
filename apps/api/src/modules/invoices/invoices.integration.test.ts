@@ -20,13 +20,13 @@ describeWithDatabase("invoices PostgreSQL integration", () => {
     const businessIds: string[] = [];
     let workspaceId: string | undefined;
     try {
-      for (const role of ["owner", "viewer", "outsider"]) {
+      for (const role of ["owner", "viewer", "outsider", "admin"]) {
         const [user] = await database.sql<{ id: string }[]>`INSERT INTO users (email, password_hash, full_name) VALUES (${`${role}-${suffix}@example.test`}, 'test-hash', 'Invoice Integration') RETURNING id`;
         userIds.push(user!.id);
       }
       const workspace = await createPostgresWorkspaceRepository(database).createForUser({ userId: userIds[0]!, name: `Invoice Workspace ${suffix}` });
       workspaceId = workspace.id;
-      await database.sql`INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES (${workspace.id}, ${userIds[1]!}, 'MEMBER')`;
+      await database.sql`INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES (${workspace.id}, ${userIds[1]!}, 'MEMBER'), (${workspace.id}, ${userIds[3]!}, 'ADMIN')`;
       const businesses = createPostgresBusinessesRepository(database);
       for (const name of ["Invoice Client A", "Invoice Client B"]) {
         const business = await businesses.createForWorkspace({ userId: userIds[0]!, workspaceId: workspace.id, name: `${name} ${suffix}` });
@@ -69,8 +69,10 @@ describeWithDatabase("invoices PostgreSQL integration", () => {
       await expect(invoiceRepo.voidForBusiness({ businessId: businessIds[0]!, invoiceId: invoice!.id, userId: userIds[0]! })).resolves.toBeNull();
       const voidable = await invoiceRepo.createForBusiness({ businessId: businessIds[0]!, userId: userIds[0]!, invoiceNumber: "INV-VOID", amountDueMinor: "5000", issueDate: "2026-11-02" });
       await expect(invoiceRepo.voidForBusiness({ businessId: businessIds[0]!, invoiceId: voidable!.id, userId: userIds[0]! })).resolves.toMatchObject({ status: "VOID" });
+      const adminVoidable = await invoiceRepo.createForBusiness({ businessId: businessIds[0]!, userId: userIds[3]!, invoiceNumber: "INV-VOID-ADMIN", amountDueMinor: "2500", issueDate: "2026-11-02" });
+      await expect(invoiceRepo.voidForBusiness({ businessId: businessIds[0]!, invoiceId: adminVoidable!.id, userId: userIds[3]! })).resolves.toMatchObject({ status: "VOID" });
       const audit = await database.sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM audit_events WHERE business_id = ${businessIds[0]!} AND entity_type = 'INVOICE'`;
-      expect(audit[0]?.count).toBe(3);
+      expect(audit[0]?.count).toBe(5);
     } finally {
       for (const id of businessIds) {
         await database.sql`DELETE FROM audit_events WHERE business_id = ${id}`;

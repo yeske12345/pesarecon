@@ -19,13 +19,13 @@ describeWithDatabase("reports PostgreSQL exports", () => {
     let workspaceId: string | undefined;
     let businessId: string | undefined;
     try {
-      for (const role of ["owner", "viewer", "outsider"]) {
+      for (const role of ["owner", "viewer", "outsider", "admin"]) {
         const [user] = await db.sql`INSERT INTO users (email,password_hash,full_name) VALUES (${role + suffix + "@example.test"},'hash','Report Test') RETURNING id`;
         userIds.push(user!.id);
       }
       const workspace = await createPostgresWorkspaceRepository(db).createForUser({ userId: userIds[0]!, name: `Reports ${suffix}` });
       workspaceId = workspace.id;
-      await db.sql`INSERT INTO workspace_memberships (workspace_id,user_id,role) VALUES (${workspace.id},${userIds[1]!},'MEMBER')`;
+      await db.sql`INSERT INTO workspace_memberships (workspace_id,user_id,role) VALUES (${workspace.id},${userIds[1]!},'MEMBER'),(${workspace.id},${userIds[3]!},'ADMIN')`;
       const business = await createPostgresBusinessesRepository(db).createForWorkspace({ userId: userIds[0]!, workspaceId: workspace.id, name: `Report Client ${suffix}` });
       businessId = business!.id;
       await db.sql`INSERT INTO business_memberships (business_id,user_id,role) VALUES (${business!.id},${userIds[1]!},'VIEWER')`;
@@ -68,7 +68,24 @@ describeWithDatabase("reports PostgreSQL exports", () => {
       const periodSummary = await repository.exportReport(business!.id, userIds[0]!, "SUMMARY", { from: "2026-11-10", to: "2026-11-10" });
       expect(periodSummary?.rows.find((item) => item.metric === "Gross imported payment volume")?.value).toBe("KES 100.00");
       expect(periodSummary?.rows.find((item) => item.metric === "Outstanding invoice balance")?.value).toBe("KES 0.00");
+
+      // Report date filters must use each business' local timezone. 00:30Z on
+      // Nov 10 is still Nov 9 in Los Angeles and should appear in the Nov 9 report.
+      await db.sql`UPDATE businesses SET timezone = 'America/Los_Angeles' WHERE id = ${business!.id}`;
+      const [timezoneRow] = await db.sql`INSERT INTO import_rows (business_id,import_batch_id,row_number,raw_data,status,normalized_data) VALUES (${business!.id},${batch!.id},4,'{}'::jsonb,'IMPORTED','{}'::jsonb) RETURNING id`;
+      const [timezoneTransaction] = await db.sql`INSERT INTO transactions (business_id,payment_account_id,import_row_id,receipt_code,transaction_type,direction,amount_minor,currency,payer_name,transaction_at,source_fingerprint) VALUES (${business!.id},${account!.id},${timezoneRow!.id},${"REPORT-TZ-"+suffix},'PAYMENT','CREDIT',1000,'KES','Timezone Test','2026-11-10T00:30:00Z',${suffix+"-timezone"}) RETURNING id`;
+      await db.sql`INSERT INTO exceptions (business_id,transaction_id,exception_type,status,priority,description,created_at) VALUES (${business!.id},${timezoneTransaction!.id},'OVERPAYMENT','OPEN','HIGH','Timezone-boundary exception', '2026-11-10T00:30:00Z')`;
+      await db.sql`INSERT INTO audit_events (business_id,actor_user_id,action,entity_type,entity_id,after_data,created_at) VALUES (${business!.id},${userIds[0]!},'TIMEZONE_BOUNDARY','TRANSACTION',${timezoneTransaction!.id},'{}'::jsonb,'2026-11-10T00:30:00Z')`;
+      const timezoneSummary = await repository.exportReport(business!.id, userIds[0]!, "SUMMARY", { from: "2026-11-09", to: "2026-11-09" });
+      expect(timezoneSummary?.rows.find((item) => item.metric === "Gross imported payment volume")?.value).toBe("KES 10.00");
+      expect(timezoneSummary?.rows.find((item) => item.metric === "Open exceptions")?.value).toBe("1");
+      const timezonePayments = await repository.exportReport(business!.id, userIds[0]!, "UNALLOCATED_PAYMENTS", { from: "2026-11-09", to: "2026-11-09" });
+      expect(timezonePayments?.rows).toHaveLength(1);
+      expect(timezonePayments?.rows[0]?.receiptCode).toBe("REPORT-TZ-"+suffix);
+      const timezoneAudit = await repository.exportReport(business!.id, userIds[0]!, "AUDIT_ACTIVITY", { from: "2026-11-09", to: "2026-11-09" });
+      expect(timezoneAudit?.rows.some((item) => item.action === "TIMEZONE_BOUNDARY")).toBe(true);
       await expect(repository.exportReport(business!.id, userIds[1]!, "SUMMARY", {})).resolves.toBeTruthy();
+      await expect(repository.exportReport(business!.id, userIds[3]!, "SUMMARY", {})).resolves.toBeTruthy();
       await expect(repository.exportReport(business!.id, userIds[2]!, "SUMMARY", {})).resolves.toBeNull();
     } finally {
       if (businessId) {

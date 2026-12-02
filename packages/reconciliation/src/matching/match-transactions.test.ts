@@ -33,6 +33,16 @@ describe("deterministic reconciliation engine", () => {
     expect(result.transactionOutcomes[0]?.outcome).toBe("SUGGESTED");
   });
 
+  it("never reconciles an ordinary outgoing Business Till disbursement against an invoice", () => {
+    const result = reconcileTransactions({
+      businessId,
+      transactions: [transaction({ direction: "DEBIT", transactionType: "OTHER", receiptCode: "INV-001", accountReference: "INV-001" })],
+      invoices: [invoice()],
+    });
+    expect(result.proposals).toEqual([]);
+    expect(result.transactionOutcomes[0]).toMatchObject({ outcome: "EXCLUDED", reasonCode: "INELIGIBLE_TRANSACTION" });
+  });
+
   it("excludes a payment flagged for unresolved reversal review", () => {
     const result = reconcileTransactions({ businessId, transactions: [transaction({ accountReference: "INV-001", reviewRequiredReason: "An unlinked reversal may belong to this payment." })], invoices: [invoice()] });
     expect(result.proposals).toEqual([]);
@@ -54,10 +64,63 @@ describe("deterministic reconciliation engine", () => {
     expect(result.transactionOutcomes[0]).toMatchObject({ outcome: "AMBIGUOUS", reasonCode: "CONFLICTING_IDENTIFIERS" });
   });
 
+  it("does not ignore an exact identifier conflict merely because one referenced invoice is already paid", () => {
+    const result = reconcileTransactions({
+      businessId,
+      transactions: [transaction({ receiptCode: "REF-PAID", accountReference: "INV-OPEN" })],
+      invoices: [
+        invoice({ id: "paid-invoice", invoiceNumber: "INV-PAID", paymentReference: "REF-PAID", status: "PAID", outstandingMinor: 0n }),
+        invoice({ id: "open-invoice", invoiceNumber: "INV-OPEN", paymentReference: null }),
+      ],
+    });
+    expect(result.transactionOutcomes[0]).toMatchObject({ outcome: "AMBIGUOUS", reasonCode: "CONFLICTING_IDENTIFIERS" });
+    expect(result.proposals).toHaveLength(1);
+    expect(result.proposals[0]).toMatchObject({ invoiceId: "open-invoice", status: "SUGGESTED" });
+    expect(result.proposals[0]?.explanation.reasons.join(" ")).toMatch(/different eligible invoice|conflicting/i);
+  });
+
+  it("flags an exact receipt that matches multiple invoices even when the account reference names one of them", () => {
+    const result = reconcileTransactions({
+      businessId,
+      transactions: [transaction({ receiptCode: "REF-SHARED", accountReference: "INV-OPEN" })],
+      invoices: [
+        invoice({ id: "paid-invoice", invoiceNumber: "INV-PAID", paymentReference: "REF-SHARED", status: "PAID", outstandingMinor: 0n }),
+        invoice({ id: "open-invoice", invoiceNumber: "INV-OPEN", paymentReference: "REF-SHARED" }),
+      ],
+    });
+    expect(result.transactionOutcomes[0]).toMatchObject({ outcome: "AMBIGUOUS", reasonCode: "CONFLICTING_IDENTIFIERS" });
+    expect(result.proposals).toHaveLength(1);
+    expect(result.proposals[0]).toMatchObject({ invoiceId: "open-invoice", confidence: "LOW", status: "SUGGESTED" });
+  });
+
   it("suggests combined evidence only when amount, payer phone and post-issue time agree", () => {
     const result = reconcileTransactions({ businessId, transactions: [transaction({ availableMinor: 5_000n, amountMinor: 5_000n })], invoices: [invoice({ outstandingMinor: 5_000n })] });
     expect(result.proposals[0]).toMatchObject({ rule: "COMBINED_EVIDENCE", confidence: "HIGH", status: "SUGGESTED", proposedAmountMinor: 5_000n });
     expect(result.transactionOutcomes[0]?.outcome).toBe("SUGGESTED");
+  });
+
+  it("reserves a combined-evidence invoice balance so another identical payment cannot claim it in the same run", () => {
+    const result = reconcileTransactions({
+      businessId,
+      transactions: [
+        transaction({ id: "payment-a", receiptCode: null, accountReference: null }),
+        transaction({ id: "payment-b", receiptCode: null, accountReference: null, transactionAt: "2026-11-10T08:01:00.000Z" }),
+      ],
+      invoices: [invoice({ paymentReference: null })],
+    });
+    const invoiceProposals = result.proposals.filter((item) => item.invoiceId === "invoice-1");
+    expect(invoiceProposals).toHaveLength(1);
+    expect(invoiceProposals.reduce((sum, item) => sum + item.proposedAmountMinor, 0n)).toBeLessThanOrEqual(10_000n);
+  });
+
+  it("flags excess payment value in a combined-evidence proposal when the invoice is already partially settled", () => {
+    const result = reconcileTransactions({
+      businessId,
+      transactions: [transaction({ receiptCode: null, accountReference: null, amountMinor: 10_000n, availableMinor: 10_000n })],
+      invoices: [invoice({ paymentReference: null, amountDueMinor: 10_000n, outstandingMinor: 6_000n })],
+    });
+    expect(result.proposals[0]).toMatchObject({ rule: "COMBINED_EVIDENCE", proposedAmountMinor: 6_000n });
+    expect(result.proposals[0]?.explanation.evidence.overpayment).toBe(true);
   });
 
   it("does not use combined evidence when the transaction predates the invoice", () => {
@@ -165,6 +228,19 @@ describe("deterministic reconciliation engine", () => {
     const result = reconcileTransactions({ businessId, transactions: [transaction({ receiptCode: "REF-001" }), transaction({ id: "tx-2", receiptCode: "REF-002" })], invoices: [paid, voided] });
     expect(result.proposals).toEqual([]);
     expect(result.transactionOutcomes.every((outcome) => outcome.outcome === "UNMATCHED")).toBe(true);
+  });
+
+  it("reserves an overpaid invoice balance against later fuzzy suggestions", () => {
+    const result = reconcileTransactions({
+      businessId,
+      transactions: [
+        transaction({ id: "tx-overpaid", receiptCode: "REF-001", amountMinor: 12_000n, availableMinor: 12_000n }),
+        transaction({ id: "tx-fuzzy", receiptCode: null, accountReference: null, payerPhone: null, payerName: "Jane Wanjiku", amountMinor: 10_000n, availableMinor: 10_000n }),
+      ],
+      invoices: [invoice({ customerPhone: null })],
+    });
+    expect(result.proposals.filter(p => p.invoiceId === "invoice-1")).toHaveLength(1);
+    expect(result.proposals[0]).toMatchObject({ transactionId: "tx-overpaid", proposedAmountMinor: 10_000n });
   });
 
   it("rejects cross-business inputs instead of silently matching them", () => {

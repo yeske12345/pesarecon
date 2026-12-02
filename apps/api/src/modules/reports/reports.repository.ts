@@ -3,7 +3,7 @@ import { ValidationError } from "@ujumu/shared";
 import type { ReportColumn, ReportDataset, ReportFilters, ReportType, ReportsRepository } from "./reports.service.js";
 
 type Row = Record<string, unknown>;
-type BusinessInfo = { name: string; currency: string };
+type BusinessInfo = { name: string; currency: string; timezone: string };
 const MAX_EXPORT_ROWS = 50_000;
 const LIMIT = MAX_EXPORT_ROWS + 1;
 
@@ -73,13 +73,13 @@ export function createPostgresReportsRepository(database: DatabaseClient): Repor
 
   async function businessInfo(businessId: string, userId: string): Promise<BusinessInfo | null> {
     const rows = await sql.unsafe<Row[]>(
-      `SELECT b.name,b.currency FROM businesses b
+      `SELECT b.name,b.currency,b.timezone FROM businesses b
        INNER JOIN workspace_memberships wm ON wm.workspace_id=b.workspace_id AND wm.user_id=$1
        LEFT JOIN business_memberships bm ON bm.business_id=b.id AND bm.user_id=$1
-       WHERE b.id=$2 AND (wm.role='OWNER' OR bm.user_id IS NOT NULL) LIMIT 1`,
+       WHERE b.id=$2 AND (wm.role IN ('OWNER','ADMIN') OR bm.user_id IS NOT NULL) LIMIT 1`,
       [userId, businessId],
     );
-    return rows[0] ? { name: text(rows[0].name), currency: text(rows[0].currency).trim() || "KES" } : null;
+    return rows[0] ? { name: text(rows[0].name), currency: text(rows[0].currency).trim() || "KES", timezone: text(rows[0].timezone) || "Africa/Nairobi" } : null;
   }
 
   return {
@@ -87,6 +87,7 @@ export function createPostgresReportsRepository(database: DatabaseClient): Repor
       const business = await businessInfo(businessId, userId);
       if (!business) return null;
       const params = [businessId, filters.from ?? null, filters.to ?? null];
+      const timestampParams = [...params, business.timezone];
       let columns: ReportColumn[];
       let rows: Row[];
 
@@ -108,8 +109,8 @@ export function createPostgresReportsRepository(database: DatabaseClient): Repor
             FROM transactions t LEFT JOIN allocation_totals at ON at.business_id=t.business_id AND at.transaction_id=t.id
             LEFT JOIN reversal_totals rt ON rt.business_id=t.business_id AND rt.transaction_id=t.id
             WHERE t.business_id=$1 AND t.transaction_type='PAYMENT' AND t.direction='CREDIT'
-              AND ($2::date IS NULL OR COALESCE(t.transaction_at,t.created_at)>=$2::date)
-              AND ($3::date IS NULL OR COALESCE(t.transaction_at,t.created_at)<($3::date+INTERVAL '1 day'))
+              AND ($2::date IS NULL OR COALESCE(t.transaction_at,t.created_at)>=($2::date::timestamp AT TIME ZONE ($4::text)))
+              AND ($3::date IS NULL OR COALESCE(t.transaction_at,t.created_at)<(($3::date+1)::timestamp AT TIME ZONE ($4::text)))
           ), invoice_totals AS (
             SELECT i.id,i.amount_due_minor,i.status,COALESCE(SUM(GREATEST(a.amount_minor-COALESCE(ar.reversed_minor,0),0)),0) AS paid_minor
             FROM invoices i LEFT JOIN allocations a ON a.business_id=i.business_id AND a.invoice_id=i.id
@@ -126,8 +127,8 @@ export function createPostgresReportsRepository(database: DatabaseClient): Repor
             COALESCE((SELECT SUM(GREATEST(amount_due_minor-paid_minor,0)) FROM invoice_totals WHERE status<>'VOID'),0)::text AS outstanding_invoices_minor,
             COALESCE((SELECT COUNT(*) FROM invoice_totals WHERE status<>'VOID' AND paid_minor>0 AND paid_minor<amount_due_minor),0)::text AS partial_invoices_count,
             (SELECT COUNT(*) FROM exceptions e WHERE e.business_id=$1 AND e.status IN ('OPEN','IN_REVIEW')
-              AND ($2::date IS NULL OR e.created_at>=$2::date) AND ($3::date IS NULL OR e.created_at<($3::date+INTERVAL '1 day')))::text AS open_exceptions_count
-        `, params);
+              AND ($2::date IS NULL OR e.created_at>=($2::date::timestamp AT TIME ZONE ($4::text))) AND ($3::date IS NULL OR e.created_at<(($3::date+1)::timestamp AT TIME ZONE ($4::text))))::text AS open_exceptions_count
+        `, timestampParams);
         const netReceived = BigInt(text(summary?.net_received_minor));
         const matched = BigInt(text(summary?.matched_minor));
         const basisPoints = netReceived > 0n ? Number((matched * 10_000n) / netReceived) : 0;
@@ -199,11 +200,11 @@ export function createPostgresReportsRepository(database: DatabaseClient): Repor
           LEFT JOIN import_rows ir ON ir.business_id=t.business_id AND ir.id=t.import_row_id
           LEFT JOIN import_batches ib ON ib.business_id=ir.business_id AND ib.id=ir.import_batch_id
           WHERE t.business_id=$1 AND t.transaction_type='PAYMENT' AND t.direction='CREDIT'
-            AND ($2::date IS NULL OR COALESCE(t.transaction_at,t.created_at)>=$2::date)
-            AND ($3::date IS NULL OR COALESCE(t.transaction_at,t.created_at)<($3::date+INTERVAL '1 day'))
+            AND ($2::date IS NULL OR COALESCE(t.transaction_at,t.created_at)>=($2::date::timestamp AT TIME ZONE ($4::text)))
+            AND ($3::date IS NULL OR COALESCE(t.transaction_at,t.created_at)<(($3::date+1)::timestamp AT TIME ZONE ($4::text)))
             AND GREATEST(t.amount_minor-COALESCE(at.allocated_minor,0)-COALESCE(rt.reversed_minor,0),0)>0
           ORDER BY occurred_at DESC,t.id DESC LIMIT ${LIMIT}
-        `, params);
+        `, timestampParams);
         assertRowLimit(rows);
         rows = rows.map((row) => ({
           receiptCode: text(row.receipt_code), occurredAt: dateTime(row.occurred_at), payerName: text(row.payer_name), payerPhoneMasked: text(row.payer_phone_masked),
@@ -218,10 +219,10 @@ export function createPostgresReportsRepository(database: DatabaseClient): Repor
           SELECT a.created_at AS occurred_at,a.action,a.entity_type AS entity_type,a.entity_id::text AS entity_id,
             CASE WHEN a.actor_user_id IS NULL THEN 'System' ELSE COALESCE(u.full_name,'Former user') END AS actor_name,a.request_id::text AS request_id
           FROM audit_events a LEFT JOIN users u ON u.id=a.actor_user_id
-          WHERE a.business_id=$1 AND ($2::date IS NULL OR a.created_at>=$2::date)
-            AND ($3::date IS NULL OR a.created_at<($3::date+INTERVAL '1 day'))
+          WHERE a.business_id=$1 AND ($2::date IS NULL OR a.created_at>=($2::date::timestamp AT TIME ZONE ($4::text)))
+            AND ($3::date IS NULL OR a.created_at<(($3::date+1)::timestamp AT TIME ZONE ($4::text)))
           ORDER BY a.created_at DESC,a.id DESC LIMIT ${LIMIT}
-        `, params);
+        `, timestampParams);
         assertRowLimit(rows);
         rows = rows.map((row) => ({ occurredAt: dateTime(row.occurred_at), action: text(row.action), entityType: text(row.entity_type), entityId: text(row.entity_id), actorName: text(row.actor_name), requestId: text(row.request_id) }));
       }

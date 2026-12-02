@@ -11,6 +11,15 @@ describe("invoice import validation", () => {
     expect(result).toEqual({ ok: true, data: { invoiceNumber: "INV-001", customerName: "Jane Wanjiku", customerPhone: "254712345678", customerEmail: null, amountDueMinor: "125050", currency: "KES", issueDate: "2026-11-28", dueDate: "2026-12-31", paymentReference: "INV-001", description: "November services" } });
   });
 
+  it("accepts valid thousands grouping and rejects malformed invoice amount grouping", () => {
+    const mapping = { invoiceNumber: 0, amountDue: 1, issueDate: 2 };
+    expect(normalizeInvoiceImportRow(["INV-GOOD", "KES 1,500.50", "2026-11-01"], mapping)).toMatchObject({ ok: true, data: { amountDueMinor: "150050" } });
+    expect(normalizeInvoiceImportRow(["INV-GOOD-SPACE", "1 500.50", "2026-11-01"], mapping)).toMatchObject({ ok: true, data: { amountDueMinor: "150050" } });
+    for (const amount of ["12,34.00", "1,2,3.00", "1,,500.00", "12 34.00"]) {
+      expect(normalizeInvoiceImportRow(["INV-BAD", amount, "2026-11-01"], mapping), amount).toMatchObject({ ok: false });
+    }
+  });
+
   it("rejects invalid amounts, impossible dates, and due dates before issue dates", () => {
     const result = normalizeInvoiceImportRow(["INV-2", "Jane", "1,2.345", "31/02/2026", "01/02/2026"], { invoiceNumber: 0, amountDue: 2, issueDate: 3, dueDate: 4 });
     expect(result.ok).toBe(false);

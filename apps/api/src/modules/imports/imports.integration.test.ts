@@ -77,6 +77,8 @@ describeWithDatabase("imports PostgreSQL integration", () => {
         { receiptCode: "QX123", amountMinor: "150000", direction: "CREDIT" },
         { receiptCode: "QX124", amountMinor: "250000", direction: "CREDIT" },
       ]);
+      await database.sql`UPDATE transactions SET receipt_code = 'qx123' WHERE business_id = ${business.id} AND receipt_code = 'QX123'`;
+      expect(await repository.findExistingReceiptCodes(business.id, ["QX123"])).toEqual(["qx123"]);
       const rowStates = await database.sql<Array<{ status: string }>>`SELECT status FROM import_rows WHERE business_id = ${business.id} AND import_batch_id = ${batch!.id} ORDER BY row_number`;
       expect(rowStates.map((row) => row.status)).toEqual(["IMPORTED", "IMPORTED", "DUPLICATE"]);
       await expect(repository.confirmForBusiness(business.id, batch!.id, userIds[0]!)).resolves.toBeNull();
@@ -96,6 +98,29 @@ describeWithDatabase("imports PostgreSQL integration", () => {
       expect(concurrentResults.map((result) => result?.status).sort()).toEqual(["COMPLETED", "COMPLETED_WITH_ERRORS"]);
       const concurrentTransactions = await database.sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM transactions WHERE business_id = ${business.id} AND receipt_code = 'QX200'`;
       expect(concurrentTransactions[0]?.count).toBe(1);
+
+      // Simulate two accountants previewing receipt-less rows before either confirms.
+      // Both validations see no existing transaction, so confirmation must recheck under a business lock.
+      const receiptlessInput = {
+        ...input, fileHash: "j".repeat(64), storageKey: `${randomUUID()}.csv`,
+        sourceHeaders: ["Paid In", "Phone Number", "Completion Time"],
+        columnMapping: { paidIn: 0, payerPhone: 1, transactionAt: 2 },
+        rows: [{ rowNumber: 2, values: ["200.00", "0711111111", "28/11/2026 15:00:00"] }],
+      };
+      const receiptlessA = await repository.createBatchWithRows(receiptlessInput);
+      const receiptlessB = await repository.createBatchWithRows({ ...receiptlessInput, fileHash: "k".repeat(64), storageKey: `${randomUUID()}.csv` });
+      const receiptlessNormalized = { receiptCode: null, amountMinor: "20000", currency: "KES" as const, direction: "CREDIT" as const, transactionType: "PAYMENT" as const, transactionAt: "2026-11-28T12:00:00.000Z", payerName: null, payerPhone: "254711111111", accountReference: null, details: null };
+      for (const receiptlessBatch of [receiptlessA!, receiptlessB!]) {
+        await repository.saveValidationResults({ businessId: business.id, batchId: receiptlessBatch.id, userId: userIds[0]!, mapping: receiptlessInput.columnMapping, results: [{ rowNumber: 2, status: "VALID", normalizedData: receiptlessNormalized, errorDetails: [] }], acceptedRows: 1, rejectedRows: 0, duplicateRows: 0, possibleDuplicateRows: 0 });
+      }
+      const receiptlessResults = await Promise.allSettled([
+        repository.confirmForBusiness(business.id, receiptlessA!.id, userIds[0]!),
+        repository.confirmForBusiness(business.id, receiptlessB!.id, userIds[0]!),
+      ]);
+      expect(receiptlessResults.filter((result) => result.status === "fulfilled" && result.value?.status === "COMPLETED")).toHaveLength(1);
+      expect(receiptlessResults.filter((result) => result.status === "rejected")).toHaveLength(1);
+      const receiptlessTransactions = await database.sql<Array<{ count: number }>>`SELECT count(*)::int AS count FROM transactions WHERE business_id = ${business.id} AND receipt_code IS NULL AND amount_minor = 20000 AND payer_phone = '254711111111'`;
+      expect(receiptlessTransactions[0]?.count).toBe(1);
 
       const rollbackBatch = await repository.createBatchWithRows({ ...input, fileHash: "f".repeat(64), storageKey: `${randomUUID()}.csv`, rows: [{ rowNumber: 2, values: ["QX300", "100"] }] });
       const invalidNormalized = { receiptCode: "QX300", amountMinor: "10000", currency: "KES" as const, direction: "CREDIT" as const, transactionType: "PAYMENT" as const, transactionAt: null, payerName: null, payerPhone: "9".repeat(51), accountReference: null, details: null };
@@ -119,9 +144,9 @@ describeWithDatabase("imports PostgreSQL integration", () => {
       const candidateSource = await repository.getForValidation(business.id, candidateBatch!.id, userIds[0]!);
       const candidateRows = await repository.findPotentialDuplicateCandidates(business.id, [{ rowNumber: 2, amountMinor: "150000", payerPhone: "254712345678", transactionAt: "2026-11-28T11:06:00.000Z", direction: "CREDIT" }]);
       expect(candidateRows).toHaveLength(1);
-      expect(candidateRows[0]).toMatchObject({ rowNumber: 2, candidates: [expect.objectContaining({ receiptCode: "QX123", amountMinor: "150000", payerPhone: "254712345678" })] });
+      expect(candidateRows[0]).toMatchObject({ rowNumber: 2, candidates: [expect.objectContaining({ receiptCode: "qx123", amountMinor: "150000", payerPhone: "254712345678" })] });
       const possibleData = { receiptCode: null, amountMinor: "150000", currency: "KES" as const, direction: "CREDIT" as const, transactionType: "PAYMENT" as const, transactionAt: "2026-11-28T11:06:00.000Z", payerName: null, payerPhone: "254712345678", accountReference: null, details: null };
-      await repository.saveValidationResults({ businessId: business.id, batchId: candidateBatch!.id, userId: userIds[0]!, mapping: candidateInput.columnMapping, results: [{ rowNumber: 2, status: "POSSIBLE_DUPLICATE", normalizedData: possibleData, errorDetails: [{ code: "POSSIBLE_DUPLICATE", message: "Review this possible duplicate." }] }], acceptedRows: 0, rejectedRows: 0, duplicateRows: 0, possibleDuplicateRows: 1 });
+      await repository.saveValidationResults({ businessId: business.id, batchId: candidateBatch!.id, userId: userIds[0]!, mapping: candidateInput.columnMapping, results: [{ rowNumber: 2, status: "POSSIBLE_DUPLICATE", normalizedData: possibleData, errorDetails: [{ code: "POSSIBLE_DUPLICATE", message: "Review this possible duplicate.", candidateTransactions: candidateRows[0]!.candidates }] }], acceptedRows: 0, rejectedRows: 0, duplicateRows: 0, possibleDuplicateRows: 1 });
       await expect(repository.confirmForBusiness(business.id, candidateBatch!.id, userIds[0]!)).rejects.toThrow("Review all possible duplicate rows");
       const resolvedCandidate = await repository.resolvePotentialDuplicate({ businessId: business.id, batchId: candidateBatch!.id, rowId: candidateSource!.rows[0]!.id, userId: userIds[0]!, decision: "IMPORT" });
       expect(resolvedCandidate).toMatchObject({ possibleDuplicateRows: 0, acceptedRows: 1 });

@@ -52,22 +52,28 @@ function overpaymentReason(value: MatchProposal): boolean {
   return value.explanation.evidence.overpayment === true;
 }
 
-function ambiguousExactProposal(transaction: ReconciliationTransaction, candidate: ExactCandidate): MatchProposal {
+function ambiguousExactProposal(transaction: ReconciliationTransaction, candidate: ExactCandidate, conflictingInvoiceNumbers: readonly string[] = []): MatchProposal {
+  const identifierConflict = conflictingInvoiceNumbers.length > 0;
   return proposal({
     transaction, invoice: candidate.invoice, rule: candidate.rule, amountMinor: transaction.availableMinor < candidate.remainingMinor ? transaction.availableMinor : candidate.remainingMinor,
-    confidence: "HIGH", status: "SUGGESTED",
-    reasons: ["An exact identifier matched more than one eligible invoice or conflicts with another exact identifier. Human review is required."],
-    evidence: { receiptCode: transaction.receiptCode, accountReference: transaction.accountReference, invoiceNumber: candidate.invoice.invoiceNumber, paymentReference: candidate.invoice.paymentReference, availableMinor: transaction.availableMinor.toString(), outstandingMinor: candidate.remainingMinor.toString() },
+    confidence: identifierConflict ? "LOW" : "HIGH", status: "SUGGESTED",
+    reasons: [identifierConflict
+      ? `The receipt code and account reference point to different invoices (${conflictingInvoiceNumbers.join(", ")}). Do not allocate until the conflicting identifiers have been reviewed.`
+      : "An exact identifier matched more than one eligible invoice. Human review is required."],
+    evidence: { receiptCode: transaction.receiptCode, accountReference: transaction.accountReference, invoiceNumber: candidate.invoice.invoiceNumber, paymentReference: candidate.invoice.paymentReference, conflictingInvoiceNumbers: identifierConflict ? conflictingInvoiceNumbers.join(", ") : null, availableMinor: transaction.availableMinor.toString(), outstandingMinor: candidate.remainingMinor.toString() },
   });
 }
 
 function combinedProposal(transaction: ReconciliationTransaction, candidate: ReturnType<typeof findCombinedEvidenceCandidates>[number]): MatchProposal {
+  const overpayment = transaction.availableMinor > candidate.invoice.outstandingMinor;
   return proposal({
     transaction, invoice: candidate.invoice, rule: "COMBINED_EVIDENCE", amountMinor: candidate.proposedAmountMinor,
-    confidence: candidate.nameMatch ? "HIGH" : "MEDIUM", status: "SUGGESTED",
-    reasons: ["The available amount, normalized payer phone and transaction date after invoice issue date agree. This is a candidate only and must be reviewed."],
+    confidence: overpayment ? "MEDIUM" : candidate.nameMatch ? "HIGH" : "MEDIUM", status: "SUGGESTED",
+    reasons: overpayment
+      ? ["The payer and date evidence support this invoice, but the available payment exceeds its remaining balance. Review the excess before allocating."]
+      : ["The available amount, normalized payer phone and transaction date after invoice issue date agree. This is a candidate only and must be reviewed."],
     evidence: {
-      availableMinor: transaction.availableMinor.toString(), outstandingMinor: candidate.invoice.outstandingMinor.toString(), amountMatch: candidate.amountMatch,
+      availableMinor: transaction.availableMinor.toString(), outstandingMinor: candidate.invoice.outstandingMinor.toString(), amountMatch: candidate.amountMatch, overpayment,
       payerPhone: normalizePhone(transaction.payerPhone), customerPhone: normalizePhone(candidate.invoice.customerPhone),
       payerNameMatch: candidate.nameMatch, transactionDate: transactionDateOf(transaction), issueDate: candidate.invoice.issueDate,
       dueDate: candidate.invoice.dueDate, afterDueDate: candidate.afterDueDate,
@@ -75,12 +81,14 @@ function combinedProposal(transaction: ReconciliationTransaction, candidate: Ret
   });
 }
 
-function exactCandidatesFor(transaction: ReconciliationTransaction, invoices: readonly ReconciliationInvoice[], remaining: ReadonlyMap<string, bigint>): { candidates: ExactCandidate[]; receiptIds: Set<string>; referenceIds: Set<string>; rawMatches: ReconciliationInvoice[] } {
+function exactCandidatesFor(transaction: ReconciliationTransaction, invoices: readonly ReconciliationInvoice[], remaining: ReadonlyMap<string, bigint>): { candidates: ExactCandidate[]; receiptIds: Set<string>; referenceIds: Set<string>; rawReceiptIds: Set<string>; rawReferenceIds: Set<string>; rawMatches: ReconciliationInvoice[] } {
   const rawMatches = invoices.filter((invoice) => exactReferenceMatches(transaction.receiptCode, invoice) || exactReferenceMatches(transaction.accountReference, invoice));
-  const receipt = invoices.filter((invoice) => exactReferenceMatches(transaction.receiptCode, invoice) && isEligibleInvoice(invoice, remaining.get(invoice.id) ?? 0n) && invoice.currency === transaction.currency);
-  const reference = invoices.filter((invoice) => exactReferenceMatches(transaction.accountReference, invoice) && isEligibleInvoice(invoice, remaining.get(invoice.id) ?? 0n) && invoice.currency === transaction.currency);
-  const receiptIds = new Set(receipt.map((invoice) => invoice.id));
-  const referenceIds = new Set(reference.map((invoice) => invoice.id));
+  const receiptMatches = invoices.filter((invoice) => exactReferenceMatches(transaction.receiptCode, invoice));
+  const referenceMatches = invoices.filter((invoice) => exactReferenceMatches(transaction.accountReference, invoice));
+  const receiptIds = new Set(receiptMatches.filter((invoice) => isEligibleInvoice(invoice, remaining.get(invoice.id) ?? 0n) && invoice.currency === transaction.currency).map((invoice) => invoice.id));
+  const referenceIds = new Set(referenceMatches.filter((invoice) => isEligibleInvoice(invoice, remaining.get(invoice.id) ?? 0n) && invoice.currency === transaction.currency).map((invoice) => invoice.id));
+  const rawReceiptIds = new Set(receiptMatches.map((invoice) => invoice.id));
+  const rawReferenceIds = new Set(referenceMatches.map((invoice) => invoice.id));
   const byId = new Map<string, ExactCandidate>();
   for (const invoice of rawMatches) {
     const remainingMinor = remaining.get(invoice.id) ?? 0n;
@@ -88,7 +96,7 @@ function exactCandidatesFor(transaction: ReconciliationTransaction, invoices: re
     const rule = receiptIds.has(invoice.id) ? "EXACT_RECEIPT_CODE" : "EXACT_REFERENCE";
     byId.set(invoice.id, { invoice, rule, remainingMinor });
   }
-  return { candidates: [...byId.values()].sort((a, b) => compareInvoices(a.invoice, b.invoice)), receiptIds, referenceIds, rawMatches };
+  return { candidates: [...byId.values()].sort((a, b) => compareInvoices(a.invoice, b.invoice)), receiptIds, referenceIds, rawReceiptIds, rawReferenceIds, rawMatches };
 }
 
 export function reconcileTransactions(input: ReconciliationInput): ReconciliationResult {
@@ -116,12 +124,20 @@ export function reconcileTransactions(input: ReconciliationInput): Reconciliatio
     }
 
     const exact = exactCandidatesFor(transaction, invoices, remaining);
-    const { candidates: exactCandidates, receiptIds, referenceIds, rawMatches } = exact;
+    const { candidates: exactCandidates, rawReceiptIds, rawReferenceIds, rawMatches } = exact;
     if (exactCandidates.length > 0) {
-      const conflictingIdentifiers = receiptIds.size > 0 && referenceIds.size > 0 && ![...receiptIds].some((id) => referenceIds.has(id));
+      // Check every exact hit, including paid/void or currency-mismatched invoices.
+      // Filtering to currently eligible invoices first can hide a genuine conflict
+      // and incorrectly turn the one remaining candidate into a clean suggestion.
+      const conflictingIdentifiers = rawReceiptIds.size > 0 && rawReferenceIds.size > 0 && (
+        rawReceiptIds.size !== 1 || rawReferenceIds.size !== 1 || [...rawReceiptIds][0] !== [...rawReferenceIds][0]
+      );
       const ambiguous = exactCandidates.length > 1 || conflictingIdentifiers;
       if (ambiguous) {
-        const created = exactCandidates.map((candidate) => ambiguousExactProposal(transaction, candidate));
+        const conflictingInvoiceNumbers = conflictingIdentifiers
+          ? rawMatches.map((invoice) => invoice.invoiceNumber).filter((value, index, values) => values.indexOf(value) === index)
+          : [];
+        const created = exactCandidates.map((candidate) => ambiguousExactProposal(transaction, candidate, conflictingInvoiceNumbers));
         proposals.push(...created);
         transactionOutcomes.push(outcome(transaction.id, "AMBIGUOUS", conflictingIdentifiers ? "CONFLICTING_IDENTIFIERS" : "AMBIGUOUS_REFERENCE", conflictingIdentifiers ? "Receipt code and account reference point to different eligible invoices." : "The exact identifier points to multiple eligible invoices.", created.length));
         continue;
@@ -140,7 +156,21 @@ export function reconcileTransactions(input: ReconciliationInput): Reconciliatio
     if (combined.length > 0) {
       const created = combined.map((candidate) => combinedProposal(transaction, candidate));
       proposals.push(...created);
-      transactionOutcomes.push(outcome(transaction.id, created.length > 1 ? "AMBIGUOUS" : "SUGGESTED", created.length > 1 ? "AMBIGUOUS_CANDIDATES" : "COMBINED_EVIDENCE", created.length > 1 ? "Several invoices satisfy the combined evidence rules; human review is required." : "Amount, payer phone and transaction date support this candidate, but it is not an automatic match.", created.length));
+      // A single unambiguous combined-evidence suggestion reserves its invoice
+      // capacity for the remainder of this run, just like an exact-reference
+      // suggestion. Suggestions remain unposted until the accountant accepts them.
+      if (created.length === 1) {
+        const candidate = combined[0]!;
+        remaining.set(candidate.invoice.id, remaining.get(candidate.invoice.id)! - created[0]!.proposedAmountMinor);
+      }
+      const hasOverpayment = created.some(overpaymentReason);
+      transactionOutcomes.push(outcome(
+        transaction.id,
+        created.length > 1 ? "AMBIGUOUS" : "SUGGESTED",
+        created.length > 1 ? "AMBIGUOUS_CANDIDATES" : hasOverpayment ? "OVERPAYMENT_REVIEW" : "COMBINED_EVIDENCE",
+        created.length > 1 ? "Several invoices satisfy the combined evidence rules; human review is required." : hasOverpayment ? "The payer and date evidence support this invoice, but the payment exceeds its remaining balance. Review the excess before allocating." : "Amount, payer phone and transaction date support this candidate, but it is not an automatic match.",
+        created.length
+      ));
       continue;
     }
 
@@ -232,7 +262,7 @@ export function reconcileTransactions(input: ReconciliationInput): Reconciliatio
   const reservedByInvoice = new Map<string, bigint>();
   for (const p of proposals) {
     const status = transactionOutcomes.find(x => x.transactionId === p.transactionId);
-    if (status?.outcome === "SUGGESTED" && p.explanation.evidence.overpayment !== true) {
+    if (status?.outcome === "SUGGESTED") {
       reservedByInvoice.set(p.invoiceId, (reservedByInvoice.get(p.invoiceId) ?? 0n) + p.proposedAmountMinor);
     }
   }

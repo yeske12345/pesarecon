@@ -30,9 +30,10 @@ function valueAt(values: ImportCellValue[], index: number | null | undefined): s
 }
 function parseAmountMinor(value: string | null): string | null {
   if (!value) throw new Error("Invoice amount is required.");
-  const normalized = value.replace(/^(KES|KSHS?|KSH)\s*/i, "").replace(/[\s,]/g, "");
-  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) throw new Error("Amount must be a positive number with at most two decimal places.");
-  const [whole, fraction = ""] = normalized.split(".");
+  const normalized = value.trim().replace(/^(KES|KSHS?|KSH)\s*/i, "");
+  const validAmount = /^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?:[ \u00a0]\d{3})+)(?:\.\d{1,2})?$/;
+  if (!validAmount.test(normalized)) throw new Error("Amount must use valid thousands grouping and at most two decimal places.");
+  const [whole, fraction = ""] = normalized.replace(/[ ,\u00a0]/g, "").split(".");
   const amount = BigInt(whole!) * 100n + BigInt((fraction + "00").slice(0, 2));
   if (amount <= 0n) throw new Error("Amount must be greater than zero.");
   if (amount > 9_223_372_036_854_775_807n) throw new Error("Amount exceeds the supported invoice limit.");

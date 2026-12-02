@@ -30,11 +30,11 @@ const select = "e.id,e.business_id AS \"businessId\",e.reconciliation_run_id AS 
 export function createPostgresExceptionsRepository(database: DatabaseClient): ExceptionsRepository {
   const {sql} = database;
   async function canRead(executor: SqlExecutor, businessId: string, userId: string) {
-    const rows = await executor.unsafe("SELECT true AS allowed FROM businesses b JOIN workspace_memberships wm ON wm.workspace_id=b.workspace_id AND wm.user_id=$1 LEFT JOIN business_memberships bm ON bm.business_id=b.id AND bm.user_id=$1 WHERE b.id=$2 AND (wm.role='OWNER' OR bm.user_id IS NOT NULL) LIMIT 1",[userId,businessId]);
+    const rows = await executor.unsafe("SELECT true AS allowed FROM businesses b JOIN workspace_memberships wm ON wm.workspace_id=b.workspace_id AND wm.user_id=$1 LEFT JOIN business_memberships bm ON bm.business_id=b.id AND bm.user_id=$1 WHERE b.id=$2 AND (wm.role IN ('OWNER','ADMIN') OR bm.user_id IS NOT NULL) LIMIT 1",[userId,businessId]);
     return rows.length > 0;
   }
   async function canManage(executor: SqlExecutor, businessId: string, userId: string) {
-    const rows = await executor.unsafe("SELECT true AS allowed FROM businesses b JOIN workspace_memberships wm ON wm.workspace_id=b.workspace_id AND wm.user_id=$1 LEFT JOIN business_memberships bm ON bm.business_id=b.id AND bm.user_id=$1 WHERE b.id=$2 AND b.is_active=true AND (wm.role='OWNER' OR bm.role IN ('BUSINESS_ADMIN','ACCOUNTANT')) LIMIT 1",[userId,businessId]);
+    const rows = await executor.unsafe("SELECT true AS allowed FROM businesses b JOIN workspace_memberships wm ON wm.workspace_id=b.workspace_id AND wm.user_id=$1 LEFT JOIN business_memberships bm ON bm.business_id=b.id AND bm.user_id=$1 WHERE b.id=$2 AND b.is_active=true AND (wm.role IN ('OWNER','ADMIN') OR bm.role IN ('BUSINESS_ADMIN','ACCOUNTANT')) LIMIT 1",[userId,businessId]);
     return rows.length > 0;
   }
   async function getOne(executor: SqlExecutor, businessId: string, exceptionId: string) {
@@ -58,7 +58,7 @@ export function createPostgresExceptionsRepository(database: DatabaseClient): Ex
         if (!current) return null;
         if (!["OPEN","IN_REVIEW"].includes(current.status)) throw new ConflictError("Only open or in-review exceptions can be assigned.");
         const targetRows = await tx.unsafe(
-          "SELECT true AS allowed FROM businesses b JOIN workspace_memberships wm ON wm.workspace_id=b.workspace_id AND wm.user_id=$2 LEFT JOIN business_memberships bm ON bm.business_id=b.id AND bm.user_id=$2 WHERE b.id=$1 AND (wm.role='OWNER' OR bm.user_id IS NOT NULL) LIMIT 1",
+          "SELECT true AS allowed FROM businesses b JOIN workspace_memberships wm ON wm.workspace_id=b.workspace_id AND wm.user_id=$2 LEFT JOIN business_memberships bm ON bm.business_id=b.id AND bm.user_id=$2 WHERE b.id=$1 AND (wm.role IN ('OWNER','ADMIN') OR bm.user_id IS NOT NULL) LIMIT 1",
           [input.businessId,input.assignedTo]
         );
         if (!targetRows.length) throw new ValidationError("The assignee must be a member of this business workspace.");

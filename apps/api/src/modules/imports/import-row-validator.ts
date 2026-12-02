@@ -80,10 +80,11 @@ function textValue(values: ImportCellValue[], index: number | null | undefined):
 
 function parseMoneyMinor(value: string | null, allowZero = false): bigint | null {
   if (value === null) return null;
-  let normalized = value.trim().replace(/^(KES|KSHS?|KSH)\s*/i, "").replace(/[\s,]/g, "");
+  const normalized = value.trim().replace(/^(KES|KSHS?|KSH)\s*/i, "");
   if (normalized.startsWith("(") && normalized.endsWith(")")) throw new Error("Negative or bracketed amounts are not supported.");
-  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) throw new Error("Amount must be a positive number with at most two decimal places.");
-  const [whole, fraction = ""] = normalized.split(".");
+  const validAmount = /^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?:[ \u00a0]\d{3})+)(?:\.\d{1,2})?$/;
+  if (!validAmount.test(normalized)) throw new Error("Amount must use valid thousands grouping and at most two decimal places.");
+  const [whole, fraction = ""] = normalized.replace(/[ ,\u00a0]/g, "").split(".");
   const minor = BigInt(whole!) * 100n + BigInt((fraction + "00").slice(0, 2));
   if (minor === 0n && allowZero) return 0n;
   if (minor <= 0n) throw new Error("Amount must be greater than zero.");
@@ -109,15 +110,39 @@ function parseDirection(value: string | null): "CREDIT" | "DEBIT" | null {
   return null;
 }
 
+function assertValidCalendarDate(year: number, month: number, day: number): void {
+  if (!Number.isInteger(year) || year < 1 || year > 9999 || month < 1 || month > 12) {
+    throw new Error("Transaction date is invalid or uses an unsupported format.");
+  }
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (!Number.isInteger(day) || day < 1 || day > daysInMonth) {
+    throw new Error("Transaction date is invalid or uses an unsupported format.");
+  }
+}
+
 function parseTransactionDate(value: string | null): string | null {
   if (!value) return null;
-  const dayFirst = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(value.trim());
+  const normalized = value.trim();
+  const dayFirst = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(normalized);
   let timestamp: number;
   if (dayFirst) {
-    const [, day, month, year, hour = "00", minute = "00", second = "00"] = dayFirst;
-    timestamp = Date.parse(`${year}-${month!.padStart(2, "0")}-${day!.padStart(2, "0")}T${hour!.padStart(2, "0")}:${minute}:${second}+03:00`);
+    const [, dayText, monthText, yearText, hourText = "00", minuteText = "00", secondText = "00"] = dayFirst;
+    const day = Number(dayText), month = Number(monthText), year = Number(yearText);
+    const hour = Number(hourText), minute = Number(minuteText), second = Number(secondText);
+    assertValidCalendarDate(year, month, day);
+    if (hour > 23 || minute > 59 || second > 59) {
+      throw new Error("Transaction time is invalid.");
+    }
+    timestamp = Date.parse(`${yearText}-${monthText!.padStart(2, "0")}-${dayText!.padStart(2, "0")}T${hourText!.padStart(2, "0")}:${minuteText}:${secondText}+03:00`);
   } else {
-    timestamp = Date.parse(value);
+    const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(normalized);
+    if (!iso) throw new Error("Transaction date is invalid or uses an unsupported format.");
+    const [, yearText, monthText, dayText, hourText, minuteText, secondText] = iso;
+    assertValidCalendarDate(Number(yearText), Number(monthText), Number(dayText));
+    if (hourText !== undefined && (Number(hourText) > 23 || Number(minuteText) > 59 || Number(secondText ?? "0") > 59)) {
+      throw new Error("Transaction time is invalid.");
+    }
+    timestamp = Date.parse(normalized);
   }
   if (!Number.isFinite(timestamp)) throw new Error("Transaction date is invalid or uses an unsupported format.");
   return new Date(timestamp).toISOString();

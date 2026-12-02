@@ -35,7 +35,7 @@ const transactionCtes = `
       COALESCE(t.payer_name,'Unknown payer') AS "payerName",t.payer_phone AS "payerPhone",
       CASE WHEN t.payer_phone IS NULL OR t.payer_phone='' THEN '' ELSE '••••' || RIGHT(REGEXP_REPLACE(t.payer_phone,'[^0-9]','','g'),4) END AS "payerPhoneMasked",
       t.account_reference AS reference,COALESCE(pa.display_name,pa.account_identifier) AS "accountLabel",
-      COALESCE(t.transaction_at,t.created_at) AS "occurredAt",ib.id AS "sourceImportBatchId",ir.row_number AS "sourceRowNumber",ib.original_filename AS "sourceFilename",
+      COALESCE(t.transaction_at,t.created_at) AS "occurredAt",business_timezone.timezone AS "businessTimezone",ib.id AS "sourceImportBatchId",ir.row_number AS "sourceRowNumber",ib.original_filename AS "sourceFilename",
       CASE
         WHEN t.transaction_type IN ('REVERSAL','REFUND') THEN
           CASE WHEN t.reversal_of_transaction_id IS NULL THEN 'REVERSAL_REVIEW' ELSE 'LINKED_REVERSAL' END
@@ -47,6 +47,7 @@ const transactionCtes = `
         WHEN COALESCE(at.allocated_minor,0)>0 THEN 'PARTIALLY_ALLOCATED'
         WHEN lr.outcome IN ('SUGGESTED','AMBIGUOUS') THEN 'SUGGESTED' ELSE 'UNMATCHED' END AS status
     FROM transactions t INNER JOIN payment_accounts pa ON pa.business_id=t.business_id AND pa.id=t.payment_account_id
+    INNER JOIN businesses business_timezone ON business_timezone.id=t.business_id
     LEFT JOIN allocation_totals at ON at.business_id=t.business_id AND at.transaction_id=t.id
     LEFT JOIN reversal_totals rt ON rt.business_id=t.business_id AND rt.transaction_id=t.id
     LEFT JOIN latest_result lr ON lr.business_id=t.business_id AND lr.transaction_id=t.id
@@ -58,8 +59,8 @@ const transactionCtes = `
 const transactionFilterSql = `
     ($2::text IS NULL OR "receiptCode" ILIKE '%'||$2||'%' OR "payerName" ILIKE '%'||$2||'%' OR COALESCE("payerPhone",'') ILIKE '%'||$2||'%' OR COALESCE(reference,'') ILIKE '%'||$2||'%' OR "accountLabel" ILIKE '%'||$2||'%')
     AND ($3::varchar IS NULL OR status=$3)
-    AND ($4::date IS NULL OR "occurredAt" >= ($4::date::timestamp AT TIME ZONE 'Africa/Nairobi'))
-    AND ($5::date IS NULL OR "occurredAt" < (($5::date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi'))
+    AND ($4::date IS NULL OR "occurredAt" >= ($4::date::timestamp AT TIME ZONE "businessTimezone"))
+    AND ($5::date IS NULL OR "occurredAt" < (($5::date + 1)::timestamp AT TIME ZONE "businessTimezone"))
     AND ($6::bigint IS NULL OR "amountMinor"::bigint >= $6::bigint)
     AND ($7::bigint IS NULL OR "amountMinor"::bigint <= $7::bigint)
   `;
@@ -67,7 +68,7 @@ const transactionFilterSql = `
 export function createPostgresLedgerRepository(database: DatabaseClient): LedgerRepository {
   const {sql}=database;
   async function canRead(businessId:string,userId:string):Promise<boolean> {
-    const rows=await sql.unsafe("SELECT true AS allowed FROM businesses b JOIN workspace_memberships wm ON wm.workspace_id=b.workspace_id AND wm.user_id=$1 LEFT JOIN business_memberships bm ON bm.business_id=b.id AND bm.user_id=$1 WHERE b.id=$2 AND (wm.role='OWNER' OR bm.user_id IS NOT NULL) LIMIT 1",[userId,businessId]);
+    const rows=await sql.unsafe("SELECT true AS allowed FROM businesses b JOIN workspace_memberships wm ON wm.workspace_id=b.workspace_id AND wm.user_id=$1 LEFT JOIN business_memberships bm ON bm.business_id=b.id AND bm.user_id=$1 WHERE b.id=$2 AND (wm.role IN ('OWNER','ADMIN') OR bm.user_id IS NOT NULL) LIMIT 1",[userId,businessId]);
     return rows.length>0;
   }
   async function transactionRows(businessId:string,filters:LedgerFilters,limit:number,offset:number):Promise<Row[]> {

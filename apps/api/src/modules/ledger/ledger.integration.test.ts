@@ -19,13 +19,13 @@ describeWithDatabase("ledger PostgreSQL read models",()=>{
     let workspaceId:string|undefined;
     let businessId:string|undefined;
     try{
-      for(const role of ["owner","viewer","outsider"]){
+      for(const role of ["owner","viewer","outsider","admin"]){
         const [user]=await db.sql`INSERT INTO users (email,password_hash,full_name) VALUES (${role+suffix+"@example.test"},'hash','Ledger Test') RETURNING id`;
         userIds.push(user!.id);
       }
       const workspace=await createPostgresWorkspaceRepository(db).createForUser({userId:userIds[0]!,name:"Ledger "+suffix});
       workspaceId=workspace.id;
-      await db.sql`INSERT INTO workspace_memberships (workspace_id,user_id,role) VALUES (${workspace.id},${userIds[1]!},'MEMBER')`;
+      await db.sql`INSERT INTO workspace_memberships (workspace_id,user_id,role) VALUES (${workspace.id},${userIds[1]!},'MEMBER'),(${workspace.id},${userIds[3]!},'ADMIN')`;
       const business=await createPostgresBusinessesRepository(db).createForWorkspace({userId:userIds[0]!,workspaceId:workspace.id,name:"Ledger Client "+suffix});
       businessId=business!.id;
       await db.sql`INSERT INTO business_memberships (business_id,user_id,role) VALUES (${business!.id},${userIds[1]!},'VIEWER')`;
@@ -60,8 +60,17 @@ describeWithDatabase("ledger PostgreSQL read models",()=>{
       expect(dashboard?.recentTransactions.some((item)=>item.id===transaction!.id)).toBe(true);
       expect(dashboard?.openExceptions[0]).toMatchObject({type:"OVERPAYMENT",amountMinor:"5000",severity:"HIGH"});
       await expect(repository.listTransactions(business!.id,userIds[1]!,{page:1,pageSize:25})).resolves.toMatchObject({total:5});
+      await expect(repository.listTransactions(business!.id,userIds[3]!,{page:1,pageSize:25})).resolves.toMatchObject({total:5});
+      await expect(repository.dashboard(business!.id,userIds[3]!)).resolves.toBeTruthy();
       await expect(repository.dashboard(business!.id,userIds[2]!)).resolves.toBeNull();
       await expect(repository.listTransactions(business!.id,userIds[2]!,{page:1,pageSize:25})).resolves.toBeNull();
+      // A business-local calendar day can differ from Nairobi's day. The ledger filter
+      // must use the client's configured timezone just as reconciliation does.
+      await db.sql`UPDATE businesses SET timezone = 'America/Los_Angeles' WHERE id = ${business!.id}`;
+      const [timezoneRow] = await db.sql`INSERT INTO import_rows (business_id,import_batch_id,row_number,raw_data,status,normalized_data) VALUES (${business!.id},${batch!.id},7,'{}'::jsonb,'IMPORTED','{}'::jsonb) RETURNING id`;
+      const [timezoneTransaction] = await db.sql`INSERT INTO transactions (business_id,payment_account_id,import_row_id,receipt_code,transaction_type,direction,amount_minor,currency,payer_name,transaction_at,source_fingerprint) VALUES (${business!.id},${account!.id},${timezoneRow!.id},${"LEDGER-TZ-"+suffix},'PAYMENT','CREDIT',1000,'KES','Timezone Test','2026-11-10T00:30:00Z',${"timezone-"+suffix}) RETURNING id`;
+      const businessLocalDay = await repository.listTransactions(business!.id,userIds[0]!,{page:1,pageSize:25,from:"2026-11-09",to:"2026-11-09"});
+      expect(businessLocalDay?.items.some((item)=>item.id===timezoneTransaction!.id)).toBe(true);
     }finally{
       if(businessId){
         await db.sql`DELETE FROM exceptions WHERE business_id=${businessId}`;

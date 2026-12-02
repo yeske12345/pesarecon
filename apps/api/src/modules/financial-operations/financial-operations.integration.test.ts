@@ -23,13 +23,13 @@ describeDb("financial operations PostgreSQL integration", () => {
     let foreignBusinessId: string | undefined;
     const repo = createPostgresFinancialOperationsRepository(db);
     try {
-      for (const role of ["owner", "viewer"]) {
+      for (const role of ["owner", "viewer", "admin"]) {
         const [u] = await db.sql`INSERT INTO users (email,password_hash,full_name) VALUES (${role + suffix + "@example.test"},'hash','Test User') RETURNING id`;
         users.push(u!.id);
       }
       const workspace = await createPostgresWorkspaceRepository(db).createForUser({ userId: users[0]!, name: "Finance " + suffix });
       workspaceId = workspace.id;
-      await db.sql`INSERT INTO workspace_memberships (workspace_id,user_id,role) VALUES (${workspace.id},${users[1]!},'MEMBER')`;
+      await db.sql`INSERT INTO workspace_memberships (workspace_id,user_id,role) VALUES (${workspace.id},${users[1]!},'MEMBER'),(${workspace.id},${users[2]!},'ADMIN')`;
       const business = await createPostgresBusinessesRepository(db).createForWorkspace({ userId: users[0]!, workspaceId: workspace.id, name: "Client " + suffix });
       businessId = business!.id;
       await db.sql`INSERT INTO business_memberships (business_id,user_id,role) VALUES (${business!.id},${users[1]!},'VIEWER')`;
@@ -50,7 +50,7 @@ describeDb("financial operations PostgreSQL integration", () => {
       const [batch2] = await db.sql`INSERT INTO import_batches (business_id,payment_account_id,uploaded_by,import_type,original_filename,storage_key,file_hash,file_size_bytes,source_headers,status,total_rows,accepted_rows) VALUES (${business!.id},${account!.id},${users[0]!},'MPESA_TRANSACTIONS','s2.csv',${suffix+"-2.csv"},${(suffix+"2").replaceAll("-","").padEnd(64,"b").slice(0,64)},100,'[]'::jsonb,'COMPLETED',1,1) RETURNING id`;
       const [row2] = await db.sql`INSERT INTO import_rows (business_id,import_batch_id,row_number,raw_data,status,normalized_data) VALUES (${business!.id},${batch2!.id},2,'{}'::jsonb,'IMPORTED','{}'::jsonb) RETURNING id`;
       const [tx2] = await db.sql`INSERT INTO transactions (business_id,payment_account_id,import_row_id,receipt_code,transaction_type,direction,amount_minor,currency,transaction_at,source_fingerprint) VALUES (${business!.id},${account!.id},${row2!.id},${"PAY-SECOND-"+suffix},'PAYMENT','CREDIT',1000,'KES',now(),${suffix+"-second"}) RETURNING id`;
-      const first = await repo.createManualAllocation(input);
+      const first = await repo.createManualAllocation({...input,userId:users[2]!});
       const replay = await repo.createManualAllocation(input);
       expect(replay?.allocation.id).toBe(first?.allocation.id);
       const secondPayment = await repo.createManualAllocation({businessId:business!.id,userId:users[0]!,transactionId:tx2!.id,invoiceId:invoice!.id,amountMinor:"500",idempotencyKey:"second-payment-"+suffix});
@@ -153,8 +153,8 @@ describeDb("financial operations PostgreSQL integration", () => {
       expect(remainingOverpayment!.amount).toBe("2000");
       const [caseAfterAllocation] = await db.sql`SELECT status FROM exceptions WHERE business_id=${business!.id} AND id=${overpaymentCase!.id}`;
       expect(caseAfterAllocation!.status).toBe("OPEN");
-      const resolvedOverpayment = await createPostgresExceptionsRepository(db).resolve({businessId:business!.id,exceptionId:overpaymentCase!.id,userId:users[0]!,note:"Excess retained as unallocated customer funds pending instructions.",status:"RESOLVED"});
-      expect(resolvedOverpayment).toMatchObject({status:"RESOLVED",resolvedBy:users[0]!});
+      const resolvedOverpayment = await createPostgresExceptionsRepository(db).resolve({businessId:business!.id,exceptionId:overpaymentCase!.id,userId:users[2]!,note:"Excess retained as unallocated customer funds pending instructions.",status:"RESOLVED"});
+      expect(resolvedOverpayment).toMatchObject({status:"RESOLVED",resolvedBy:users[2]!});
       const reopenedReversal = await repo.reverseAllocation({businessId:business!.id,userId:users[0]!,allocationId:acceptedProposalResults[0]!.allocation.id,amountMinor:"1000",reason:"Restore excess for customer review",idempotencyKey:"reopen-overpayment-"+suffix});
       expect(reopenedReversal?.reversal.amountMinor).toBe("1000");
       const [reopenedCase] = await db.sql`SELECT id,status FROM exceptions WHERE business_id=${business!.id} AND transaction_id=${proposalTx!.id} AND exception_type='OVERPAYMENT' AND status IN ('OPEN','IN_REVIEW')`;

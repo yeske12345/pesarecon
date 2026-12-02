@@ -36,7 +36,7 @@ export function createPostgresFinancialOperationsRepository(database: DatabaseCl
   const { sql } = database;
   async function canManage(tx: SqlExecutor, businessId: string, userId: string): Promise<boolean> {
     const rows = await tx.unsafe<{allowed: boolean}[]>(
-      "SELECT true AS allowed FROM businesses b INNER JOIN workspace_memberships wm ON wm.workspace_id=b.workspace_id AND wm.user_id=$1 LEFT JOIN business_memberships bm ON bm.business_id=b.id AND bm.user_id=$1 WHERE b.id=$2 AND b.is_active=true AND (wm.role='OWNER' OR bm.role IN ('BUSINESS_ADMIN','ACCOUNTANT')) LIMIT 1",
+      "SELECT true AS allowed FROM businesses b INNER JOIN workspace_memberships wm ON wm.workspace_id=b.workspace_id AND wm.user_id=$1 LEFT JOIN business_memberships bm ON bm.business_id=b.id AND bm.user_id=$1 WHERE b.id=$2 AND b.is_active=true AND (wm.role IN ('OWNER','ADMIN') OR bm.role IN ('BUSINESS_ADMIN','ACCOUNTANT')) LIMIT 1",
       [userId, businessId]
     );
     return Boolean(rows[0]);
