@@ -23,6 +23,7 @@ describe("CustomersPage", () => {
     const user = userEvent.setup();
     render(<CustomersPage />);
     expect(screen.getByText("Jane Wanjiku")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Import Customers" })).toBeInTheDocument();
     await user.type(screen.getByRole("textbox", { name: "Search customers" }), "Jane");
     expect(mocks.useCustomers).toHaveBeenLastCalledWith("business-1", "Jane", false);
   });
@@ -39,6 +40,7 @@ describe("CustomersPage", () => {
     mocks.useBusinessContext.mockReturnValue({ selectedBusiness: { id: "business-1", name: "Client One", accessRole: "VIEWER" }, selectedBusinessId: "business-1" });
     render(<CustomersPage />);
     expect(screen.queryByRole("button", { name: "Add Customer" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Import Customers" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Archive" })).not.toBeInTheDocument();
   });

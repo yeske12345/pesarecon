@@ -25,6 +25,17 @@ describe("ledger routes",()=>{
       expect(service.listTransactions).toHaveBeenCalledWith(businessId,"owner",{search:"receipt",status:"PARTIALLY_ALLOCATED",page:2,pageSize:10});
     }finally{await app.close();}
   });
+  it("validates date bounds and exact minor-unit amount filters",async()=>{
+    const{app,service}=await setup();
+    try{
+      const response=await app.inject({method:"GET",url:`/api/v1/businesses/${businessId}/transactions?from=2026-11-01&to=2026-11-30&minAmountMinor=12500&maxAmountMinor=500000&page=1&pageSize=25`,headers:{cookie:`${SESSION_COOKIE_NAME}=owner`}});
+      expect(response.statusCode).toBe(200);
+      expect(service.listTransactions).toHaveBeenCalledWith(businessId,"owner",{from:"2026-11-01",to:"2026-11-30",minAmountMinor:"12500",maxAmountMinor:"500000",page:1,pageSize:25});
+      const invalid=await app.inject({method:"GET",url:`/api/v1/businesses/${businessId}/transactions?from=2026-11-30&to=2026-11-01`,headers:{cookie:`${SESSION_COOKIE_NAME}=owner`}});
+      expect(invalid.statusCode).toBe(400);
+    }finally{await app.close();}
+  });
+
   it("returns the server-calculated dashboard for an authenticated business member",async()=>{
     const{app,service}=await setup();
     try{

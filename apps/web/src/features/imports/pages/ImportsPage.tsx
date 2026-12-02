@@ -1,5 +1,5 @@
 import * as React from "react";
-import { CheckCircle2, FileSpreadsheet, FileUp, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
+import { FileSpreadsheet, FileUp, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { BusinessRequiredState, EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { Badge } from "@/components/ui/badge";
@@ -45,7 +45,8 @@ export function ImportsPage() {
   const confirmMutation = useConfirmImport(selectedBusinessId);
   const resolveMutation = useResolvePotentialDuplicate(selectedBusinessId);
   const [paymentAccountId, setPaymentAccountId] = React.useState("");
-  const [file, setFile] = React.useState<File | null>(null);
+  const [files, setFiles] = React.useState<File[]>([]);
+  const [uploadProgress, setUploadProgress] = React.useState<{ completed: number; total: number } | null>(null);
   const [selectedBatchId, setSelectedBatchId] = React.useState("");
   const [uploadError, setUploadError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -63,17 +64,32 @@ export function ImportsPage() {
     event.preventDefault();
     setUploadError(null); setNotice(null);
     if (!paymentAccountId) { setUploadError("Select the M-Pesa account this statement belongs to."); return; }
-    if (!file) { setUploadError("Choose a CSV or XLSX statement file."); return; }
-    if (file.size > 10 * 1024 * 1024) { setUploadError("The file exceeds the 10 MB upload limit."); return; }
-    try {
-      const result = await uploadMutation.mutateAsync({ file, paymentAccountId });
-      setSelectedBatchId(result.batch.id);
-      setNotice(`${result.batch.originalFilename} uploaded. ${result.batch.totalRows ?? 0} source rows were preserved for review.`);
-      setFile(null);
-      if (fileInput.current) fileInput.current.value = "";
-    } catch (error) {
-      setUploadError(error instanceof Error ? error.message : "The statement could not be uploaded.");
+    if (files.length === 0) { setUploadError("Choose one or more CSV or XLSX statement files."); return; }
+    if (files.length > 10) { setUploadError("Upload at most 10 statement files in one batch."); return; }
+    const oversized = files.filter((candidate) => candidate.size > 10 * 1024 * 1024);
+    if (oversized.length) { setUploadError(`These files exceed the 10 MB per-file limit: ${oversized.map((candidate) => candidate.name).join(", ")}`); return; }
+    setUploadProgress({ completed: 0, total: files.length });
+    const failures: string[] = [];
+    let lastBatchId = "";
+    let uploaded = 0;
+    for (let index = 0; index < files.length; index += 1) {
+      const candidate = files[index]!;
+      try {
+        const result = await uploadMutation.mutateAsync({ file: candidate, paymentAccountId });
+        lastBatchId = result.batch.id;
+        uploaded += 1;
+      } catch (error) {
+        failures.push(`${candidate.name}: ${error instanceof Error ? error.message : "upload failed"}`);
+      } finally {
+        setUploadProgress({ completed: index + 1, total: files.length });
+      }
     }
+    if (lastBatchId) setSelectedBatchId(lastBatchId);
+    setFiles([]);
+    if (fileInput.current) fileInput.current.value = "";
+    setUploadProgress(null);
+    setNotice(`${uploaded} of ${files.length} statement file(s) uploaded. Each file has its own review and confirmation batch.`);
+    if (failures.length) setUploadError(failures.join(" | "));
   };
 
   const confirmBatch = async (batchId: string, acceptedRows: number, possibleDuplicateRows: number) => {
@@ -118,7 +134,7 @@ export function ImportsPage() {
   if (!selectedBusinessId) return <BusinessRequiredState title="Add a client business before importing statements" description="Statement uploads and import history belong to a specific client business and its Till, Paybill or Pochi account. Add a client business first, then configure its payment account." />;
 
   return <div className="space-y-6">
-    <PageHeader title="M-Pesa Statement Imports" description={`Upload and inspect statement files for ${selectedBusiness.name}`} badge={<Badge variant="success">Live import API</Badge>} />
+    <PageHeader title="M-Pesa Statements" description={`Upload and inspect statement files for ${selectedBusiness.name}`} badge={<Badge variant="success">Live data</Badge>} />
     <section aria-label="Import workflow" className="relative overflow-hidden rounded-2xl border border-[#cfe5d7] bg-[linear-gradient(105deg,#ffffff_0%,#f2faf5_100%)] dark:border-[#34473c] dark:bg-[linear-gradient(105deg,#1a2420_0%,#202d27_100%)] px-5 py-4 shadow-[0_3px_12px_rgba(23,40,32,0.035)]">
       <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.15em] text-[#08743f] dark:text-[#75d99d]"><span className="h-1.5 w-1.5 rounded-full bg-[#00A859]" />A controlled three-step process</div>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -183,12 +199,13 @@ export function ImportsPage() {
                 <p className="text-xs text-muted-foreground">Add an active payment account to this business before importing a statement.</p>
               )}
             </div>
-            <div className="space-y-1.5"><Label htmlFor="statement-file">Statement File</Label>
-              <Input ref={fileInput} id="statement-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => setFile(event.target.files?.[0] ?? null)} className="h-auto cursor-pointer border-dashed border-[#b8d9c4] bg-[#f6fbf7] dark:border-[#456b53] dark:bg-[#202d27] p-3 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-[#dff3e7] dark:file:bg-[#244a35] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#08743f] dark:file:text-[#a6e8bd] hover:file:bg-[#d1eddd] dark:hover:file:bg-[#315b42]" />
-              <p className="text-xs text-muted-foreground">The original file is stored privately. PDFs, macros and multi-sheet workbooks are not accepted.</p>
+            <div className="space-y-1.5" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); const dropped = Array.from(event.dataTransfer.files); setFiles(dropped.slice(0, 10)); setUploadError(dropped.length > 10 ? "Select at most 10 files at a time." : null); }}><Label htmlFor="statement-file">Statement File</Label>
+              <Input ref={fileInput} id="statement-file" type="file" multiple accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(event) => { const chosen = Array.from(event.target.files ?? []); setFiles(chosen.slice(0, 10)); setUploadError(chosen.length > 10 ? "Select at most 10 files at a time." : null); }} className="h-auto cursor-pointer border-dashed border-[#b8d9c4] bg-[#f6fbf7] dark:border-[#456b53] dark:bg-[#202d27] p-3 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-[#dff3e7] dark:file:bg-[#244a35] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#08743f] dark:file:text-[#a6e8bd] hover:file:bg-[#d1eddd] dark:hover:file:bg-[#315b42]" />
+              <p className="text-xs text-muted-foreground">Choose or drop up to 10 CSV/XLSX statements. Each file gets a separate review batch and can be reconciled independently.</p>
             </div>
-            {file && <div className="flex items-start gap-2 rounded-xl border border-[#b9e5ca] bg-[#f0faf4] dark:border-[#315b42] dark:bg-[#203d2d] p-3 text-sm"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#008F4C]"/><div className="min-w-0"><div className="truncate font-semibold text-[#24553a] dark:text-[#a6e8bd]">{file.name}</div><div className="text-xs text-muted-foreground">{(file.size / 1024).toFixed(1)} KB · {file.name.toLowerCase().endsWith(".xlsx") ? "Excel workbook" : "CSV statement"}</div></div></div>}
-            <Button type="submit" className="w-full" disabled={uploadMutation.isPending || accountsQuery.isPending || accountsQuery.isError || activeAccounts.length === 0}><FileUp className="h-4 w-4" />{uploadMutation.isPending ? "Uploading and parsing..." : "Upload & Preview"}</Button>
+            {files.length > 0 && <div className="space-y-1 rounded-xl border border-[#b9e5ca] bg-[#f0faf4] p-3 text-sm dark:border-[#315b42] dark:bg-[#203d2d]"><div className="font-semibold text-[#24553a] dark:text-[#a6e8bd]">{files.length} file(s) selected</div>{files.map((candidate, index) => <div key={`${candidate.name}-${candidate.lastModified}-${index}`} className="flex items-center justify-between gap-2 text-xs"><span className="min-w-0 truncate">{candidate.name}</span><span className="shrink-0 text-muted-foreground">{(candidate.size / 1024).toFixed(1)} KB</span></div>)}</div>}
+            {uploadProgress && <p role="status" className="text-xs text-muted-foreground">Uploading file {uploadProgress.completed} of {uploadProgress.total}...</p>}
+            <Button type="submit" className="w-full" disabled={uploadMutation.isPending || Boolean(uploadProgress) || accountsQuery.isPending || accountsQuery.isError || activeAccounts.length === 0}><FileUp className="h-4 w-4" />{uploadProgress ? `Uploading ${uploadProgress.completed}/${uploadProgress.total}...` : "Upload & Preview"}</Button>
             {uploadError && <p role="alert" className="text-sm text-destructive">{uploadError}</p>}
             {notice && <p role="status" className="rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed text-foreground">{notice}</p>}
           </form>}
@@ -196,7 +213,7 @@ export function ImportsPage() {
       </Card>
 
       <Card className="lg:col-span-2">
-        <CardHeader className="border-b border-border/70 pb-4"><div className="flex items-center gap-2"><FileSpreadsheet className="h-4 w-4 text-primary" aria-hidden="true" /><div><CardTitle>Import History</CardTitle><CardDescription>Uploads are isolated to the selected client business and payment account.</CardDescription></div><div className="ml-auto"><Button size="sm" variant="ghost" onClick={() => void batchesQuery.refetch()} disabled={batchesQuery.isFetching}><RefreshCw className="h-3.5 w-3.5" />Refresh</Button></div></div></CardHeader>
+        <CardHeader className="border-b border-border/70 pb-4"><div className="flex items-center gap-2"><FileSpreadsheet className="h-4 w-4 text-primary" aria-hidden="true" /><div><CardTitle>Import History</CardTitle><CardDescription>Uploads are isolated to the selected client business and payment account. Bulk uploads create independent review batches.</CardDescription></div><div className="ml-auto"><Button size="sm" variant="ghost" onClick={() => void batchesQuery.refetch()} disabled={batchesQuery.isFetching}><RefreshCw className="h-3.5 w-3.5" />Refresh</Button></div></div></CardHeader>
         <CardContent className="p-0">
           {batchesQuery.isPending ? <div className="p-6"><LoadingState label="Loading import history..." /></div>
             : batchesQuery.isError ? <div className="p-6 space-y-3"><p role="alert" className="text-sm text-destructive">{batchesQuery.error.message}</p><Button variant="outline" size="sm" onClick={() => void batchesQuery.refetch()}>Retry</Button></div>

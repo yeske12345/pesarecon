@@ -45,7 +45,7 @@ export function BusinessMembershipManager({ members, workspaceMembers, onAssign,
   return <Card>
     <CardHeader><CardTitle>Business Access</CardTitle><CardDescription>Choose which workspace members can access this client and what they can do.</CardDescription></CardHeader>
     <CardContent className="space-y-4">
-      {members.length ? <div className="divide-y divide-border">{members.map((member) => <div key={member.userId} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+      {members.length ? <div className="ujumu-scroll-region max-h-[min(45vh,460px)] divide-y divide-border overflow-y-auto overscroll-contain px-3">{members.map((member) => <div key={member.userId} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
         <div className="min-w-0"><p className="truncate text-sm font-medium text-foreground">{member.fullName}</p><p className="truncate text-xs text-muted-foreground">{member.email}</p></div>
         <div className="flex items-center gap-2"><Select value={member.role} onValueChange={(value) => void changeRole(member.userId, value as BusinessMembershipRole)}><SelectTrigger aria-label={`Role for ${member.fullName}`} className="w-40"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="BUSINESS_ADMIN">Business admin</SelectItem><SelectItem value="ACCOUNTANT">Accountant</SelectItem><SelectItem value="VIEWER">Viewer</SelectItem></SelectContent></Select><Button size="icon" variant="ghost" aria-label={`Remove ${member.fullName}`} onClick={() => void removeMember(member)}><Trash2 className="h-4 w-4 text-destructive" /></Button></div>
       </div>)}</div> : <p className="text-sm text-muted-foreground">No members have been assigned yet.</p>}

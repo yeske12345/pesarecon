@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "../auth-context";
+import { AuthLoadingScreen } from "../components/AuthLoadingScreen";
 
 const schema = z.object({
   email: z.string().trim().email("Enter a valid email address."),
@@ -38,6 +39,8 @@ export function LoginPage() {
     }
   };
 
+  if (isSubmitting) return <AuthLoadingScreen label="Signing you in" />;
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
       <div className="w-full max-w-md space-y-5">
@@ -64,7 +67,7 @@ export function LoginPage() {
               </div>
               {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
               <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {isSubmitting ? "Signing in..." : "Sign in"}
+                Sign in
               </Button>
             </form>
           </CardContent>

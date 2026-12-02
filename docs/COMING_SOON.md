@@ -38,43 +38,54 @@ The existing product already supports M-Pesa statement and invoice imports, reco
 9. **Cash-flow calendar**  
    View invoice due dates, expected collections and upcoming bills. Forecasts will be clearly labelled as estimates.
 
+### KRA and eTIMS reconciliation
+
+10. **KRA eTIMS / iTax report import:** Upload KRA sales and purchase transaction exports in supported CSV or Excel formats. Preview the rows, map columns and check the data before importing. The supported formats will be confirmed against the actual KRA exports.
+
+11. **Sales reconciliation:** Compare imported KRA sales records with Ujumu invoices and incoming M-Pesa payments to help identify sales that have not been recorded or linked correctly.
+
+12. **Purchase reconciliation:** Compare supplier payments and recorded expenses with KRA purchase-invoice records, helping accountants find payments with missing, unmatched or inconsistent purchase evidence.
+
+13. **Tax-record discrepancy review:** Flag missing records, unmatched payments, duplicates and amount or date differences for accountant investigation. A difference is a review flag, not an automatic finding of tax non-compliance: M-Pesa payments and eTIMS invoices represent different events and may fall in different periods.
+
+These features are planned as report-import and reconciliation tools. They will not issue eTIMS invoices, submit tax returns or represent Ujumu as a KRA-certified integrator.
+
 ### Accountant and client workflows
 
-10. **Secure client document requests**  
+14. **Secure client document requests**\
     Create scoped, expiring upload links so clients can submit statements, invoices and supporting documents without accessing the accountant workspace.
 
-11. **Monthly close tasks and statutory reminders**  
+15. **Monthly close tasks and statutory reminders**\
     Create period-based checklists, assign work and track configurable tax and payroll deadlines. Reminders are workflow aids, not tax advice or automatic filing.
 
-12. **Practice workload dashboard**  
+16. **Practice workload dashboard**\
     See the status of every client close, assigned staff, outstanding documents, overdue tasks and reviewer queues.
 
-13. **Month review, approval and period locking**  
+17. **Month review, approval and period locking**\
     Let preparers submit a completed month for review. Authorised reviewers can approve and lock it, with audited, permission-controlled reopening.
 
-14. **Reusable close templates and client collection portal**  
+18. **Reusable close templates and client collection portal**\
     Reuse checklists for each accounting period and provide clients with a mobile-friendly place to submit requested evidence and see outstanding requests.
 
 ### Multi-account and platform capabilities
 
-15. **Multi-branch and multi-till management**  
+19. **Multi-branch and multi-till management**\
     Organise branches, assign M-Pesa payment accounts, restrict staff access by branch and produce branch-level or consolidated reports.
 
-16. **Email and WhatsApp notifications**  
+20. **Email and WhatsApp notifications**\
     Notify authorised users about completed reconciliations, assigned exceptions, unusual variances and outstanding tasks. WhatsApp delivery will depend on an approved Business Platform/provider connection and may incur messaging charges.
 
-17. **Public API and webhooks**  
+21. **Public API and webhooks**\
     Provide secure, documented access for approved external systems, with scoped credentials, rate limits, audit logging and event notifications.
 
-18. **Bank reconciliation and accounting integrations**  
+22. **Bank reconciliation and accounting integrations**\
     Expand statement reconciliation to supported bank formats and provide verified export/integration workflows for accounting platforms such as QuickBooks Online and Zoho Books.
 
 ## Additional integrations under consideration
 
 These are later-stage possibilities and depend on customer demand, provider access, technical validation and any required approvals:
 
-- **Safaricom Daraja integration and STK Push:** connect to supported payment workflows after production onboarding and security review.
-- **KRA eTIMS connectivity:** pursue an appropriately approved integration route. Ujumu will not claim direct KRA connectivity or certification until it has actually been obtained and tested.
+- **Safaricom Daraja C2B integration:** receive live payment notifications for participating client Paybills and Tills after the required client authorisation, Safaricom production onboarding and security review. Statement uploads will remain available for historical records and accounts without a live connection.
 - **Document OCR and extraction:** extract information from supported PDFs and images, with human review before financial records are accepted.
 - **Advanced matching and anomaly detection:** configurable matching rules and unusual-activity flags, without allowing uncertain automated matches to bypass review.
 - **Custom reports and practice branding:** configurable report layouts, logos, colours and additional export profiles.

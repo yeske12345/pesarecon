@@ -70,17 +70,32 @@ export function TransactionsPage() {
   const [statusFilter, setStatusFilter] =
     React.useState<TransactionReconciliationStatus | "ALL">("ALL");
   const [page, setPage] = React.useState(1);
+  const [fromDate, setFromDate] = React.useState("");
+  const [toDate, setToDate] = React.useState("");
+  const [minAmount, setMinAmount] = React.useState("");
+  const [maxAmount, setMaxAmount] = React.useState("");
   const [allocationTransaction, setAllocationTransaction] = React.useState<TransactionRecord | null>(null);
   const [reversalTransaction, setReversalTransaction] = React.useState<TransactionRecord | null>(null);
   const pageSize = 25;
-
-  const { data: transactions, isPending, isError, refetch } = useTransactions(
-    selectedBusinessId,
-    search,
-    statusFilter,
-    page,
-    pageSize
-  );
+  const toMinorUnits = (value: string): string | undefined | null => {
+    if (!value.trim()) return undefined;
+    if (!/^(?:0|[1-9]\d{0,14})(?:\.\d{1,2})?$/.test(value.trim())) return null;
+    const [whole, fraction = ""] = value.trim().split(".");
+    return (BigInt(whole!) * 100n + BigInt(fraction.padEnd(2, "0"))).toString();
+  };
+  const minAmountMinor = toMinorUnits(minAmount);
+  const maxAmountMinor = toMinorUnits(maxAmount);
+  const amountRangeInvalid = minAmountMinor === null || maxAmountMinor === null || (typeof minAmountMinor === "string" && typeof maxAmountMinor === "string" && BigInt(minAmountMinor) > BigInt(maxAmountMinor));
+  const dateRangeInvalid = Boolean(fromDate && toDate && fromDate > toDate);
+  const filtersValid = !amountRangeInvalid && !dateRangeInvalid;
+  const transactionFilters = {
+    from: filtersValid ? fromDate || undefined : undefined,
+    to: filtersValid ? toDate || undefined : undefined,
+    minAmountMinor: filtersValid && typeof minAmountMinor === "string" ? minAmountMinor : undefined,
+    maxAmountMinor: filtersValid && typeof maxAmountMinor === "string" ? maxAmountMinor : undefined,
+    enabled: filtersValid,
+  };
+  const { data: transactions, isPending, isError, refetch } = useTransactions(selectedBusinessId, search, statusFilter, page, pageSize, transactionFilters);
   const invoicesQuery = useInvoices(selectedBusinessId, "", "ALL");
   const originalTransactionsQuery = useTransactions(selectedBusinessId, "", "ALL", 1, 100);
   const canManage = selectedBusiness.accessRole !== "VIEWER";
@@ -94,8 +109,8 @@ export function TransactionsPage() {
       />
 
       <Card>
-        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative w-full sm:max-w-sm">
+        <CardContent className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-6">
+          <div className="relative min-w-0 xl:col-span-2">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
               aria-hidden="true"
@@ -109,7 +124,7 @@ export function TransactionsPage() {
             />
           </div>
 
-          <div className="w-full sm:w-52">
+          <div className="min-w-0">
             <Select
               value={statusFilter}
               onValueChange={(value) => {
@@ -130,8 +145,21 @@ export function TransactionsPage() {
               </SelectContent>
             </Select>
           </div>
+          <label className="grid min-w-0 gap-1 text-xs font-medium">From date
+            <Input type="date" value={fromDate} onChange={(event) => { setFromDate(event.target.value); setPage(1); }} />
+          </label>
+          <label className="grid min-w-0 gap-1 text-xs font-medium">To date
+            <Input type="date" value={toDate} onChange={(event) => { setToDate(event.target.value); setPage(1); }} />
+          </label>
+          <label className="grid min-w-0 gap-1 text-xs font-medium">Minimum (KES)
+            <Input type="number" min="0" step="0.01" inputMode="decimal" placeholder="0.00" value={minAmount} onChange={(event) => { setMinAmount(event.target.value); setPage(1); }} />
+          </label>
+          <label className="grid min-w-0 gap-1 text-xs font-medium">Maximum (KES)
+            <Input type="number" min="0" step="0.01" inputMode="decimal" placeholder="No limit" value={maxAmount} onChange={(event) => { setMaxAmount(event.target.value); setPage(1); }} />
+          </label>
         </CardContent>
       </Card>
+      {(amountRangeInvalid || dateRangeInvalid) && <p role="alert" className="text-sm text-destructive">{dateRangeInvalid ? "The end date must be on or after the start date." : "Enter valid KES amounts with up to two decimal places, and ensure the maximum is not below the minimum."}</p>}
 
       {isBusinessLoading ? (
         <LoadingState label="Loading client businesses..." />
@@ -146,7 +174,7 @@ export function TransactionsPage() {
       ) : transactions.items.length === 0 ? (
         <EmptyState
           title="No matching transactions"
-          description="Adjust your search or status filter, or import a statement for this business."
+          description="Adjust your search, status, date or amount filters, or import a statement for this business."
         />
       ) : (
         <Card>
@@ -154,6 +182,7 @@ export function TransactionsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-14 text-right">No.</TableHead>
                   <TableHead>Receipt & Time</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead>Payment Account</TableHead>
@@ -167,8 +196,9 @@ export function TransactionsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {transactions.items.map((tx) => (
+                {transactions.items.map((tx, index) => (
                   <TableRow key={tx.id}>
+                    <TableCell className="w-14 text-right font-mono text-[11px] tabular-nums text-muted-foreground">{((transactions.page - 1) * transactions.pageSize) + index + 1}</TableCell>
                     <TableCell>
                       <div className="font-financial text-xs font-semibold text-foreground">
                         {tx.receiptCode}

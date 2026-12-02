@@ -22,3 +22,10 @@ export interface InvoiceColumnMapping {
   paymentReference?: number | null;
   description?: number | null;
 }
+
+export interface CustomerColumnMapping {
+  name?: number | null;
+  phone?: number | null;
+  email?: number | null;
+  externalReference?: number | null;
+}

@@ -1,6 +1,6 @@
 export const REPORT_TYPES = ["SUMMARY", "OUTSTANDING_INVOICES", "UNALLOCATED_PAYMENTS", "AUDIT_ACTIVITY"] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
-export type ReportFormat = "csv" | "xlsx";
+export type ReportFormat = "csv" | "xlsx" | "pdf";
 
 export interface ReportFilters { from?: string; to?: string; }
 export interface ReportColumn { key: string; header: string; }

@@ -45,14 +45,16 @@ describe("ReconciliationPage",()=>{
   it("loads persisted run details and accepts a suggestion through the API",async()=>{
     const user=userEvent.setup();const requests=installApi();const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
     render(<QueryClientProvider client={client}><MemoryRouter><BusinessContextProvider><ReconciliationPage/></BusinessContextProvider></MemoryRouter></QueryClientProvider>);
+    await user.click(screen.getByRole("tab",{name:"Run history"}));
     expect(await screen.findByText("COMPLETED", {}, { timeout: 10_000 })).toBeInTheDocument();
+    await user.click(screen.getByRole("button",{name:"Open"}));
     expect(await screen.findByText("Amount and payer evidence agree; review before allocating.")).toBeInTheDocument();
     expect(screen.getByText("RCP-100")).toBeInTheDocument();
     expect(screen.getByText("INV-100", { selector: "p.text-sm" })).toBeInTheDocument();
-    expect(screen.getAllByText("Jane Wanjiku")).toHaveLength(2);
-    expect(screen.getAllByText("KES 100.00")).toHaveLength(2);
-    expect(screen.getByText("The invoice retains an outstanding balance because no suggested payment has been approved and allocated.")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab",{name:"Results"}));
+    expect(await screen.findByText("The invoice retains an outstanding balance because no suggested payment has been approved and allocated.")).toBeInTheDocument();
     expect(screen.queryByText("The invoice retains an outstanding balance after automatically accepted match proposals.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab",{name:"Run details"}));
     await user.click(screen.getByRole("button",{name:/Accept and allocate/i}));
     await waitFor(()=>expect(requests.some(request=>request.url.endsWith("/proposals/proposal-1/accept")&&request.method==="POST"&&Boolean(request.headers.get("idempotency-key")))).toBe(true));
   }, 15_000);

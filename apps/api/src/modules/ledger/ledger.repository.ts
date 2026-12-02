@@ -55,6 +55,15 @@ const transactionCtes = `
     WHERE t.business_id=$1
   )`;
 
+const transactionFilterSql = `
+    ($2::text IS NULL OR "receiptCode" ILIKE '%'||$2||'%' OR "payerName" ILIKE '%'||$2||'%' OR COALESCE("payerPhone",'') ILIKE '%'||$2||'%' OR COALESCE(reference,'') ILIKE '%'||$2||'%' OR "accountLabel" ILIKE '%'||$2||'%')
+    AND ($3::varchar IS NULL OR status=$3)
+    AND ($4::date IS NULL OR "occurredAt" >= ($4::date::timestamp AT TIME ZONE 'Africa/Nairobi'))
+    AND ($5::date IS NULL OR "occurredAt" < (($5::date + 1)::timestamp AT TIME ZONE 'Africa/Nairobi'))
+    AND ($6::bigint IS NULL OR "amountMinor"::bigint >= $6::bigint)
+    AND ($7::bigint IS NULL OR "amountMinor"::bigint <= $7::bigint)
+  `;
+
 export function createPostgresLedgerRepository(database: DatabaseClient): LedgerRepository {
   const {sql}=database;
   async function canRead(businessId:string,userId:string):Promise<boolean> {
@@ -62,13 +71,14 @@ export function createPostgresLedgerRepository(database: DatabaseClient): Ledger
     return rows.length>0;
   }
   async function transactionRows(businessId:string,filters:LedgerFilters,limit:number,offset:number):Promise<Row[]> {
-    const search=filters.search?.trim() || null;
-    return sql.unsafe<Row[]>(transactionCtes+` SELECT * FROM ledger_rows WHERE ($2::text IS NULL OR "receiptCode" ILIKE '%'||$2||'%' OR "payerName" ILIKE '%'||$2||'%' OR COALESCE("payerPhone",'') ILIKE '%'||$2||'%' OR COALESCE(reference,'') ILIKE '%'||$2||'%' OR "accountLabel" ILIKE '%'||$2||'%') AND ($3::varchar IS NULL OR status=$3) ORDER BY "occurredAt" DESC,id DESC LIMIT $4 OFFSET $5`,[businessId,search,filters.status ?? null,limit,offset]);
+    const values = [businessId, filters.search?.trim() || null, filters.status ?? null, filters.from ?? null, filters.to ?? null, filters.minAmountMinor ?? null, filters.maxAmountMinor ?? null];
+    return sql.unsafe<Row[]>(transactionCtes+` SELECT * FROM ledger_rows WHERE ${transactionFilterSql} ORDER BY "occurredAt" DESC,id DESC LIMIT $8 OFFSET $9`,[...values,limit,offset]);
   }
   return {
     async listTransactions(businessId,userId,filters) {
       if (!(await canRead(businessId,userId))) return null;
-      const [count] = await sql.unsafe<{total:number}[]>(transactionCtes+` SELECT COUNT(*)::int AS total FROM ledger_rows WHERE ($2::text IS NULL OR "receiptCode" ILIKE '%'||$2||'%' OR "payerName" ILIKE '%'||$2||'%' OR COALESCE("payerPhone",'') ILIKE '%'||$2||'%' OR COALESCE(reference,'') ILIKE '%'||$2||'%' OR "accountLabel" ILIKE '%'||$2||'%') AND ($3::varchar IS NULL OR status=$3)`,[businessId,filters.search?.trim() || null,filters.status ?? null]);
+      const values = [businessId, filters.search?.trim() || null, filters.status ?? null, filters.from ?? null, filters.to ?? null, filters.minAmountMinor ?? null, filters.maxAmountMinor ?? null];
+      const [count] = await sql.unsafe<{total:number}[]>(transactionCtes+` SELECT COUNT(*)::int AS total FROM ledger_rows WHERE ${transactionFilterSql}`,values);
       const rows=await transactionRows(businessId,filters,filters.pageSize,(filters.page-1)*filters.pageSize);
       return {items:rows.map(mapTransaction),page:filters.page,pageSize:filters.pageSize,total:Number(count?.total ?? 0)} satisfies LedgerTransactionPage;
     },

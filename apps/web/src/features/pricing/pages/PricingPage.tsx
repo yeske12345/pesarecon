@@ -70,6 +70,22 @@ const toneClasses = {
   },
 };
 
+const coreFeatures = [
+  ["Multi-client workspace", "Keep each client business, its Till or Paybill accounts, customers and financial records in a separate workspace context."],
+  ["M-Pesa statement imports", "Import CSV and XLSX statements, map statement columns, preview rows and confirm imports after review."],
+  ["Import safeguards and history", "Review import batches, retain source transaction details and flag possible duplicate payments before confirmation."],
+  ["Customer and invoice records", "Maintain customer records, create invoices, import invoice spreadsheets and track paid, partially paid and outstanding balances."],
+  ["Transaction ledger", "Review imported payments, inspect transaction details and follow payment records through reconciliation."],
+  ["Automated reconciliation", "Generate payment-to-invoice suggestions using receipt codes, account references and combined matching evidence."],
+  ["Human-reviewed allocations", "Accept or reject suggested matches, manually allocate payments and handle partial allocations."],
+  ["Reversals and corrections", "Identify payment reversals, link them to original payments and reverse incorrect allocations with a recorded reason."],
+  ["Exception management", "Review unmatched and ambiguous payments, assign cases, resolve them with notes or dismiss them with an explanation."],
+  ["Reconciliation history", "Return to previous reconciliation runs and inspect saved run details and results."],
+  ["Reports and exports", "Review reconciliation totals, outstanding balances and unallocated payments, then export supported report data."],
+  ["Insights and analytics", "Explore collection performance, matching progress, outstanding invoices and exception trends."],
+  ["Team access", "Invite workspace members, assign roles and control which client businesses team members can access."],
+] as const;
+
 export function PricingPage() {
   return (
     <div className="space-y-6">
@@ -131,6 +147,21 @@ export function PricingPage() {
           );
         })}
       </div>
+
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight">Included in Ujumu</h2>
+          <p className="mt-1 text-sm text-muted-foreground">The tools that make up the Ujumu reconciliation workflow.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {coreFeatures.map(([title, description]) => (
+            <div key={title} className="rounded-xl border border-border/75 bg-card p-4">
+              <h3 className="text-sm font-semibold">{title}</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{description}</p>
+            </div>
+          ))}
+        </div>
+      </section>
 
       <div className="rounded-xl border border-border/80 bg-card/70 px-4 py-3.5 text-xs leading-relaxed text-muted-foreground">
         <span className="font-semibold text-foreground">Pricing preview, not yet active.</span> These are proposed KES monthly prices and plan limits for discussion. Ujumu does not currently collect subscriptions or enforce these limits. No plan change or payment can be made from this page yet.

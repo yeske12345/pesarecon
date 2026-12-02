@@ -28,7 +28,7 @@ const routes: FastifyPluginAsync<ReportsRoutesOptions> = async (app, options = {
     const query = parseQuery(reportQuery, request.query);
     const dataset = await getService().exportReport(params.businessId, request.auth.userId, params.reportType, { from: query.from, to: query.to });
     if (!dataset) throw new NotFoundError("Business not found or access denied.");
-    const rendered = await renderReportExport(dataset, query.format);
+    const rendered = await renderReportExport(dataset, query.format, { preparedBy: query.preparedBy });
     const datePart = query.from && query.to ? `${query.from}-to-${query.to}` : query.from ? `from-${query.from}` : query.to ? `through-${query.to}` : "all-time";
     const filename = `ujumu-${params.reportType.toLowerCase().replaceAll("_", "-")}-${datePart}.${rendered.extension}`;
     return reply

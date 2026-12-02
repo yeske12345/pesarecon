@@ -1,0 +1,5 @@
+Invoice Date,Invoice Number,CU Invoice Number,Buyer PIN,Buyer Name,Item Description,Taxable Amount,VAT Amount,Total Amount,Transaction Type
+02/11/2026,INV-1001,KRAMW001202600001,P051000001A,Amani Hardware Ltd,Cement and steel fittings,10000.00,1600.00,11600.00,Sale
+04/11/2026,INV-1002,KRAMW001202600002,,Walk-in Customer,General retail supply,4500.00,720.00,5220.00,Sale
+06/11/2026,INV-1003,KRAMW001202600003,P051000002B,Boma Grocers Ltd,Packaging supplies,25000.00,4000.00,29000.00,Sale
+08/11/2026,CN-1003,KRAMW001202600004,P051000002B,Boma Grocers Ltd,Returned packaging credit,5000.00,800.00,5800.00,Credit Note

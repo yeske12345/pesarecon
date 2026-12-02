@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Archive, RotateCcw, Search, Users } from "lucide-react";
+import { Archive, FileUp, RotateCcw, Search, Users } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { BusinessRequiredState, EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useBusinessContext } from "@/hooks/use-business-context";
 import { CustomerDialog } from "../components/CustomerDialog";
+import { CustomerImportPanel } from "../components/CustomerImportPanel";
 import { useArchiveCustomer, useCreateCustomer, useCustomers, useRestoreCustomer, useUpdateCustomer } from "../hooks/use-customers";
 
 export function CustomersPage() {
@@ -16,6 +17,7 @@ export function CustomersPage() {
   const [search, setSearch] = React.useState("");
   const [includeArchived, setIncludeArchived] = React.useState(false);
   const [actionError, setActionError] = React.useState<string | null>(null);
+  const [showImport, setShowImport] = React.useState(false);
   const query = useCustomers(selectedBusinessId, search, includeArchived);
   const createMutation = useCreateCustomer(selectedBusinessId);
   const updateMutation = useUpdateCustomer(selectedBusinessId);
@@ -35,7 +37,8 @@ export function CustomersPage() {
   if (!selectedBusinessId) return <BusinessRequiredState title="Add a client business to manage customers" description="Customer records belong to a specific client. Add your first client business, then return here to create and manage its customers." />;
 
   return <div className="space-y-6">
-    <PageHeader title="Customers" description={`Customer directory for ${selectedBusiness.name}. Records are isolated to this client business.`} badge={<Badge variant="success">Live workspace data</Badge>} actions={canManage ? <CustomerDialog onSave={(input) => createMutation.mutateAsync(input).then(() => undefined)} /> : undefined} />
+    <PageHeader title="Customers" description={`Customer directory for ${selectedBusiness.name}. Records are isolated to this client business.`} badge={<Badge variant="success">Live workspace data</Badge>} actions={canManage ? <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setShowImport((value) => !value)}><FileUp className="h-4 w-4" />Import Customers</Button><CustomerDialog onSave={(input) => createMutation.mutateAsync(input).then(() => undefined)} /></div> : undefined} />
+    {showImport && canManage && <CustomerImportPanel businessId={selectedBusinessId} onImported={() => { setShowImport(false); setSearch(""); setIncludeArchived(false); }} onClose={() => setShowImport(false)} />}
     <Card><CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="relative w-full sm:max-w-sm"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" /><Input aria-label="Search customers" placeholder="Search name, phone, email or reference..." value={search} onChange={(event) => setSearch(event.target.value)} className="pl-9" /></div>
       <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={includeArchived} onChange={(event) => setIncludeArchived(event.target.checked)} className="h-4 w-4 rounded border-input accent-primary" />Include archived</label>

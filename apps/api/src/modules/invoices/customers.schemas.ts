@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CUSTOMER_IMPORT_MAX_ROWS } from "./customer-import-validator.js";
 const uuid = z.string().uuid();
 export const customerParams = z.object({ businessId: uuid });
 export const customerRecordParams = z.object({ businessId: uuid, customerId: uuid });
@@ -18,4 +19,21 @@ export const updateCustomerBody = z.object({
 export const customerListQuery = z.object({
   search: z.string().trim().max(100).optional(),
   includeArchived: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
+}).strict();
+
+export const customerImportMappingSchema = z.object({
+  name: z.number().int().nonnegative().nullable().default(null),
+  phone: z.number().int().nonnegative().nullable().default(null),
+  email: z.number().int().nonnegative().nullable().default(null),
+  externalReference: z.number().int().nonnegative().nullable().default(null),
+}).strict();
+
+export const customerImportConfirmBody = z.object({
+  rows: z.array(z.object({
+    rowNumber: z.number().int().positive().optional(),
+    name: z.unknown().optional(),
+    phone: z.unknown().optional(),
+    email: z.unknown().optional(),
+    externalReference: z.unknown().optional(),
+  }).strict()).min(1).max(CUSTOMER_IMPORT_MAX_ROWS),
 }).strict();

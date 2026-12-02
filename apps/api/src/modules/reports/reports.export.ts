@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import type { ReportDataset, ReportFormat } from "./reports.service.js";
+import { renderPdfReport } from "./reports.pdf.js";
 
 export interface RenderedReport {
   buffer: Buffer;
@@ -49,7 +50,8 @@ async function renderXlsx(dataset: ReportDataset): Promise<Buffer> {
   return Buffer.from(output);
 }
 
-export async function renderReportExport(dataset: ReportDataset, format: ReportFormat): Promise<RenderedReport> {
+export async function renderReportExport(dataset: ReportDataset, format: ReportFormat, options: { preparedBy?: string } = {}): Promise<RenderedReport> {
   if (format === "csv") return { buffer: renderCsv(dataset), contentType: "text/csv; charset=utf-8", extension: format };
+  if (format === "pdf") return { buffer: renderPdfReport(dataset, options), contentType: "application/pdf", extension: format };
   return { buffer: await renderXlsx(dataset), contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", extension: format };
 }

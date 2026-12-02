@@ -100,7 +100,8 @@ export function fellegiSunterScore(f: MatchFeatures, options: FellegiSunterOptio
 export function scoreMatchCandidate(tx: ReconciliationTransaction, invoice: ReconciliationInvoice, history: readonly HistoricalPayerRelationship[] = []): ScoredMatchCandidate | null {
   if (tx.businessId !== invoice.businessId || tx.currency !== invoice.currency || !["OPEN", "PARTIALLY_PAID"].includes(invoice.status) || tx.availableMinor <= 0n || invoice.outstandingMinor <= 0n) return null;
   const features = extractMatchFeatures(tx, invoice, history), d = features.daysFromIssue;
-  const strongIdentity = features.phoneAgreement || features.referenceSimilarity >= .78 || features.historicalPayerAgreement;
+  // Fuzzy references can share generated suffixes (for example, a receipt ID and an invoice reference). Require an independent name signal before treating similarity as identity.
+  const strongIdentity = features.phoneAgreement || features.historicalPayerAgreement || (features.referenceSimilarity >= .78 && features.nameSimilarity >= .75);
   const fuzzyNameOnly = features.nameSimilarity >= .82 && !strongIdentity;
   const exactAmount = tx.availableMinor === invoice.outstandingMinor || tx.availableMinor === invoice.amountDueMinor;
   // A fuzzy name by itself is weak identity evidence. Require exact invoice-amount

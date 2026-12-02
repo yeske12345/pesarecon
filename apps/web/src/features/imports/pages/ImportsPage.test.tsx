@@ -39,6 +39,22 @@ describe("ImportsPage", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(/uploaded/i);
   });
 
+  it("uploads multiple selected statements as separate review batches", async () => {
+    const user = userEvent.setup();
+    const mutateAsync = vi.fn().mockResolvedValue({ batch, previewRows: [] });
+    mocks.useUploadStatement.mockReturnValue({ mutateAsync, isPending: false });
+    render(<ImportsPage />);
+    const first = new File(["Receipt,Amount\nQX101,1500\n"], "nairobi.csv", { type: "text/csv" });
+    const second = new File(["Receipt,Amount\nQX202,2500\n"], "mombasa.csv", { type: "text/csv" });
+    await user.upload(screen.getByLabelText("Statement File"), [first, second]);
+    expect(screen.getByText("2 file(s) selected")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Upload & Preview" }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(2));
+    expect(mutateAsync).toHaveBeenNthCalledWith(1, { file: first, paymentAccountId: "account-1" });
+    expect(mutateAsync).toHaveBeenNthCalledWith(2, { file: second, paymentAccountId: "account-1" });
+    expect(await screen.findByRole("status")).toHaveTextContent("2 of 2 statement file(s) uploaded");
+  });
+
   it("requires an explicit confirmation before creating imported transactions", async () => {
     const user = userEvent.setup();
     const readyBatch = { ...batch, status: "READY_FOR_CONFIRMATION" as const, acceptedRows: 1, columnMapping: { receiptCode: 0, paidIn: 1 } };
@@ -87,7 +103,7 @@ describe("ImportsPage", () => {
     const user = userEvent.setup();
     render(<ImportsPage />);
     await user.click(screen.getByRole("button", { name: "Upload & Preview" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Choose a CSV or XLSX statement file.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choose one or more CSV or XLSX statement files.");
     expect(mocks.useUploadStatement.mock.results[0]?.value.mutateAsync).not.toHaveBeenCalled();
   });
 });

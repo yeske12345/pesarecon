@@ -10,3 +10,4 @@ export * from "./reconciliation.js";
 export * from "./allocations.js";
 export * from "./exceptions.js";
 export * from "./audit.js";
+export * from "./accountant-operations.js";

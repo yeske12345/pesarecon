@@ -59,10 +59,10 @@
   --input: #c8d8cd;
   --ring: #00a859;
 
-  --sidebar: #102a22;
+  --sidebar: #153329;
   --sidebar-foreground: #e7f1eb;
   --sidebar-muted: #9db3a5;
-  --sidebar-accent: #1b3a2e;
+  --sidebar-accent: #214635;
   --sidebar-border: #284839;
 }
 
@@ -89,10 +89,10 @@
   --input: #42584a;
   --ring: #35ca85;
 
-  --sidebar: #0d1712;
+  --sidebar: #111f18;
   --sidebar-foreground: #e7f1eb;
   --sidebar-muted: #9db3a5;
-  --sidebar-accent: #1b2c22;
+  --sidebar-accent: #20382a;
   --sidebar-border: #2b4033;
 }
 
@@ -186,4 +186,197 @@
 :root[data-theme="dark"] .pricing-card .pricing-card-note {
   background: rgba(8, 15, 12, 0.28);
   border-color: rgba(220, 235, 225, 0.2);
+}
+
+/* Ujumu UI refinement: preserve the existing deep-teal / aqua visual identity. */
+:root {
+  --ujumu-surface-shadow: 0 2px 5px rgba(16, 42, 34, 0.035), 0 10px 24px rgba(16, 42, 34, 0.045);
+  --ujumu-surface-shadow-hover: 0 5px 10px rgba(16, 42, 34, 0.045), 0 16px 30px rgba(16, 42, 34, 0.075);
+}
+
+body {
+  background-image: radial-gradient(ellipse at 88% 0%, rgba(0, 168, 89, 0.045), transparent 34rem);
+  background-attachment: fixed;
+}
+
+.ujumu-card {
+  border-color: color-mix(in srgb, var(--border) 86%, #6c9b7e 14%);
+  background-image: linear-gradient(145deg, rgba(255, 255, 255, 0.42), transparent 58%);
+  box-shadow: var(--ujumu-surface-shadow);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+:root[data-theme="dark"] .ujumu-card {
+  background-image: linear-gradient(145deg, rgba(255, 255, 255, 0.025), transparent 60%);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14), 0 12px 26px rgba(0, 0, 0, 0.12);
+}
+
+.ujumu-card:hover {
+  border-color: color-mix(in srgb, var(--border) 58%, var(--primary) 42%);
+  box-shadow: var(--ujumu-surface-shadow-hover);
+}
+
+:root[data-theme="dark"] .ujumu-card:hover {
+  border-color: color-mix(in srgb, var(--border) 55%, #35ca85 45%);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.2), 0 16px 30px rgba(0, 0, 0, 0.18);
+}
+
+/* More legible hierarchy in dense financial tables without changing their layout. */
+table thead tr {
+  background: color-mix(in srgb, var(--muted) 78%, var(--card) 22%);
+}
+table thead th {
+  height: 44px;
+  white-space: nowrap;
+}
+table tbody tr:last-child td {
+  border-bottom: 0;
+}
+table tbody tr:hover td {
+  transition: background-color 140ms ease;
+}
+table tbody td {
+  line-height: 1.45;
+}
+
+/* Consistent control finish and a clearer keyboard focus state. */
+input:not([type="checkbox"]):not([type="radio"]),
+textarea,
+[role="combobox"] {
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+textarea:focus-visible,
+[role="combobox"]:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 17%, transparent);
+}
+
+/* Preserve the current sidebar composition; refine only its interaction states. */
+aside nav a > span {
+  min-height: 39px;
+}
+aside nav a:focus-visible > span {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ujumu-card,
+  table tbody tr:hover td,
+  input,
+  textarea,
+  [role="combobox"] {
+    transition: none !important;
+  }
+}
+
+/* Flat sidebar surface: keep the established palette without gradients or glow. */
+.ujumu-sidebar {
+  isolation: isolate;
+  background: var(--sidebar);
+  box-shadow: none;
+}
+.ujumu-sidebar-glow {
+  display: none;
+}
+
+.ujumu-nav-link:hover {
+  transform: translateX(2px);
+}
+.ujumu-nav-link-active {
+  background: rgba(0, 184, 96, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(101, 220, 153, 0.26);
+}
+.ujumu-nav-link-active::before {
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: -1px;
+  width: 3px;
+  border-radius: 0 999px 999px 0;
+  background: #65e69c;
+  content: "";
+}
+.ujumu-client-panel {
+  background: #1d4933;
+  box-shadow: none;
+}
+:root[data-theme="dark"] .ujumu-client-panel {
+  background: #193426;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ujumu-nav-link:hover,
+  .ujumu-brand-mark img {
+    transform: none;
+  }
+}
+
+/* Make overflow in the navigation obvious without a bulky scrollbar. */
+.ujumu-sidebar-nav {
+  scrollbar-color: rgba(148, 163, 184, 0.34) transparent;
+  scrollbar-width: thin;
+}
+
+.ujumu-sidebar-nav::-webkit-scrollbar {
+  width: 5px;
+}
+
+.ujumu-sidebar-nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ujumu-sidebar-nav::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.34);
+  background-clip: padding-box;
+}
+
+.ujumu-sidebar-nav:hover::-webkit-scrollbar-thumb {
+  background: rgba(120, 217, 162, 0.62);
+  background-clip: padding-box;
+}
+
+.ujumu-sidebar-scroll-cue {
+  background: linear-gradient(to bottom, transparent 0%, color-mix(in srgb, var(--sidebar) 82%, transparent) 48%, var(--sidebar) 100%);
+}
+
+:root[data-theme="dark"] .ujumu-sidebar-nav {
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+}
+
+
+/* A consistent visual boundary for independently scrollable result regions. */
+.ujumu-scroll-region {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid color-mix(in srgb, var(--border) 76%, var(--primary) 24%);
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--muted) 22%, var(--card));
+  box-shadow: inset 0 1px 2px rgb(20 50 34 / 5%), 0 1px 3px rgb(20 50 34 / 5%);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted-foreground) 38%, transparent) transparent;
+}
+
+.ujumu-scroll-region::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ujumu-scroll-region::-webkit-scrollbar-track {
+  margin: 8px;
+  background: transparent;
+}
+
+.ujumu-scroll-region::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
+  background-clip: padding-box;
+}
+
+.ujumu-scroll-region:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--primary) 48%, var(--muted-foreground));
+  background-clip: padding-box;
 }

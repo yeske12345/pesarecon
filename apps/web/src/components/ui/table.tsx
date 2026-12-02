@@ -1,16 +1,15 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement>>(
-  ({ className, ...props }, ref) => (
-    <div className="relative w-full overflow-x-auto">
-      <table
-        ref={ref}
-        className={cn("w-full caption-bottom text-sm border-collapse", className)}
-        {...props}
-      />
-    </div>
-  )
+type TableProps = React.HTMLAttributes<HTMLTableElement> & { scrollable?: boolean };
+
+const Table = React.forwardRef<HTMLTableElement, TableProps>(
+  ({ className, scrollable = true, ...props }, ref) => {
+    const table = <table ref={ref} className={cn("w-full caption-bottom text-sm border-collapse", className)} {...props} />;
+    return scrollable ? (
+      <div className="ujumu-scroll-region relative max-h-[min(65vh,720px)] w-full overflow-auto overscroll-contain">{table}</div>
+    ) : table;
+  }
 );
 Table.displayName = "Table";
 
@@ -20,7 +19,7 @@ const TableHeader = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <thead
     ref={ref}
-    className={cn("bg-[#f1f6f2] dark:bg-[#202d27] [&_tr]:border-b [&_tr]:border-border/80", className)}
+    className={cn("sticky top-0 z-10 bg-[#f1f6f2] dark:bg-[#202d27] [&_tr]:border-b [&_tr]:border-border/80", className)}
     {...props}
   />
 ));

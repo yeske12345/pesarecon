@@ -49,7 +49,7 @@ export function DashboardPage() {
             <Button asChild variant="outline" size="sm">
               <Link to="/imports">
                 <FileSpreadsheet className="h-4 w-4" />
-                Import Statements
+                M-Pesa Statements
               </Link>
             </Button>
             <Button asChild size="sm">

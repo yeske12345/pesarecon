@@ -9,7 +9,8 @@ const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 
 export const reportParams = z.object({ businessId: uuid, reportType: z.enum(REPORT_TYPES) });
 export const reportQuery = z.object({
-  format: z.enum(["csv", "xlsx"]),
+  format: z.enum(["csv", "xlsx", "pdf"]),
+  preparedBy: z.string().trim().min(1).max(90).optional(),
   from: dateOnly.optional(),
   to: dateOnly.optional(),
 }).superRefine((value, context) => {

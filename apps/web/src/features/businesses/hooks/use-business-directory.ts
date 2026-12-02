@@ -24,10 +24,11 @@ export interface DirectoryBusinessSummary extends ClientBusinessSummary {
   workspaceRole: WorkspaceSummary["role"];
 }
 
-export function useBusinessDirectory(activeWorkspaceId?: string) {
+export function useBusinessDirectory(activeWorkspaceId?: string, enabled = true) {
   const workspacesQuery = useQuery({
     queryKey: ["workspaces"],
     queryFn: () => apiRequest<{ workspaces: WorkspaceSummary[] }>("/workspaces"),
+    enabled,
     retry: false,
   });
   const workspaces = workspacesQuery.data?.workspaces ?? [];
@@ -52,7 +53,7 @@ export function useBusinessDirectory(activeWorkspaceId?: string) {
         accessRole: business.role,
       }));
     },
-    enabled: workspacesQuery.isSuccess && Boolean(effectiveWorkspaceId && activeWorkspace),
+    enabled: enabled && workspacesQuery.isSuccess && Boolean(effectiveWorkspaceId && activeWorkspace),
     retry: false,
   });
   return { workspaceId: effectiveWorkspaceId, activeWorkspace, workspacesQuery, businessesQuery };

@@ -31,6 +31,14 @@ describe("advanced reconciliation algorithms", () => {
     expect(candidate!.features.referencePresent).toBe(false);
   });
 
+  it("does not treat a shared generated reference suffix as identity", () => {
+    const candidate = scoreMatchCandidate(
+      tx({ receiptCode: "QA-SPLIT-AB12CD34", accountReference: null, payerPhone: null, payerName: "Split Customer" }),
+      inv({ paymentReference: "REF-PART-AB12CD34", customerPhone: null, customerName: "Acceptance Customer" }),
+    );
+    expect(candidate).toBeNull();
+  });
+
   it("uses prior approved payer relationships as supporting evidence", () => {
     const history: HistoricalPayerRelationship[] = [{ businessId: "b1", payerPhone: "0712345678", customerPhone: "254712345678", successfulPayments: 4 }];
     const candidate = scoreMatchCandidate(tx(), inv(), history);

@@ -4,10 +4,12 @@ import {
   BarChart3,
   Building2,
   CreditCard,
+  FileBarChart,
   FileSpreadsheet,
   FileText,
   GitCompareArrows,
   LayoutDashboard,
+  Landmark,
   Settings,
   Users,
   type LucideIcon,
@@ -17,19 +19,21 @@ export interface NavItem {
   label: string;
   to: string;
   icon: LucideIcon;
-  group: "overview" | "ledger" | "workflow" | "system";
+  group: "overview" | "receivables" | "mpesa" | "workflow" | "insights" | "system";
 }
 
 export const MAIN_NAVIGATION: NavItem[] = [
   { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard, group: "overview" },
   { label: "Businesses", to: "/businesses", icon: Building2, group: "overview" },
-  { label: "Transactions", to: "/transactions", icon: ArrowLeftRight, group: "ledger" },
-  { label: "Imports", to: "/imports", icon: FileSpreadsheet, group: "ledger" },
-  { label: "Customers", to: "/customers", icon: Users, group: "ledger" },
-  { label: "Invoices", to: "/invoices", icon: FileText, group: "ledger" },
+  { label: "Invoices", to: "/invoices", icon: FileText, group: "receivables" },
+  { label: "Customers", to: "/customers", icon: Users, group: "receivables" },
+  { label: "M-Pesa Statements", to: "/imports", icon: FileSpreadsheet, group: "mpesa" },
+  { label: "Transactions", to: "/transactions", icon: ArrowLeftRight, group: "mpesa" },
   { label: "Reconciliation", to: "/reconciliation", icon: GitCompareArrows, group: "workflow" },
+  { label: "Bank & eTIMS", to: "/accountant-operations", icon: Landmark, group: "workflow" },
   { label: "Exceptions", to: "/exceptions", icon: AlertTriangle, group: "workflow" },
-  { label: "Reports", to: "/reports", icon: BarChart3, group: "workflow" },
-  { label: "Pricing", to: "/pricing", icon: CreditCard, group: "system" },
+  { label: "Reports", to: "/reports", icon: FileBarChart, group: "insights" },
+  { label: "Insights", to: "/insights", icon: BarChart3, group: "insights" },
   { label: "Settings", to: "/settings", icon: Settings, group: "system" },
+  { label: "Pricing", to: "/pricing", icon: CreditCard, group: "system" },
 ];

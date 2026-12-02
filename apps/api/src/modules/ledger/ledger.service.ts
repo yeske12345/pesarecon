@@ -12,7 +12,7 @@ export interface LedgerTransaction extends TransactionPreviewItem {
 }
 export interface LedgerTransactionPage { items: LedgerTransaction[]; page: number; pageSize: number; total: number; }
 export interface LedgerDashboard { summary: ReconciliationSummaryMetrics; recentTransactions: TransactionPreviewItem[]; openExceptions: ExceptionPreviewItem[]; }
-export interface LedgerFilters { search?: string; status?: TransactionReconciliationStatus; page: number; pageSize: number; }
+export interface LedgerFilters { search?: string; status?: TransactionReconciliationStatus; from?: string; to?: string; minAmountMinor?: string; maxAmountMinor?: string; page: number; pageSize: number; }
 export interface LedgerRepository {
   listTransactions(businessId: string, userId: string, filters: LedgerFilters): Promise<LedgerTransactionPage | null>;
   dashboard(businessId: string, userId: string): Promise<LedgerDashboard | null>;

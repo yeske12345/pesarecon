@@ -19,10 +19,13 @@ interface BusinessContextValue {
 const BusinessContext = React.createContext<BusinessContextValue | null>(null);
 const ACTIVE_WORKSPACE_KEY = "ujumu_active_workspace";
 
-export function BusinessContextProvider({ children }: { children: React.ReactNode }) {
+export function BusinessContextProvider({ children, enabled = true }: { children: React.ReactNode; enabled?: boolean }) {
   const queryClient = useQueryClient();
   const [selectedWorkspaceId, setSelectedWorkspaceIdState] = React.useState(() => localStorage.getItem(ACTIVE_WORKSPACE_KEY) ?? "");
-  const { workspaceId, activeWorkspace, workspacesQuery, businessesQuery } = useBusinessDirectory(selectedWorkspaceId);
+  const { workspaceId, activeWorkspace, workspacesQuery, businessesQuery } = useBusinessDirectory(
+    selectedWorkspaceId,
+    enabled
+  );
   const workspaces = workspacesQuery.data?.workspaces ?? [];
   const isDirectoryUnavailable = workspacesQuery.isError || businessesQuery.isError;
   const businesses = (businessesQuery.data ?? []).filter((business) => business.isActive);

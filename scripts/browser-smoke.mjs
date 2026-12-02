@@ -71,13 +71,13 @@ try {
   const pages = [
     ['/businesses', 'Client Businesses'],
     ['/transactions', 'M-Pesa Transactions'],
-    ['/imports', 'M-Pesa Statement Imports'],
+    ['/imports', 'M-Pesa Statements'],
     ['/customers', 'Customers'],
     ['/invoices', 'Invoices & Expected Payments'],
     ['/reconciliation', 'Reconciliation Workspace'],
     ['/exceptions', 'Exceptions Inbox'],
     ['/reports', 'Reconciliation Reports'],
-    ['/settings', 'Workspace Settings'],
+    ['/settings', 'Account & Practice Settings'],
     ['/dashboard', 'Reconciliation Dashboard'],
   ];
   for (const [path, heading] of pages) {

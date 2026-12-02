@@ -9,6 +9,7 @@ import type { WorkspaceService } from "./modules/workspaces/workspaces.service.j
 import type { BusinessesService } from "./modules/businesses/businesses.service.js";
 import type { ImportsService } from "./modules/imports/imports.service.js";
 import type { CustomersService } from "./modules/invoices/customers.service.js";
+import type { CustomerImportsService } from "./modules/invoices/customer-imports.service.js";
 import type { InvoicesService } from "./modules/invoices/invoices.service.js";
 import type { InvoiceImportsService } from "./modules/invoices/invoice-imports.service.js";
 import type { ReconciliationService } from "./modules/reconciliation/reconciliation.service.js";
@@ -16,6 +17,7 @@ import type { FinancialOperationsService } from "./modules/financial-operations/
 import type { ExceptionsService } from "./modules/exceptions/exceptions.service.js";
 import type { LedgerService } from "./modules/ledger/ledger.service.js";
 import type { ReportsService } from "./modules/reports/reports.service.js";
+import type { AccountantOperationsService } from "./modules/accountant-operations/accountant-operations.service.js";
 import { API_PREFIX } from "./config/app-info.js";
 import type { Env } from "./config/env.js";
 import { createLoggerOptions } from "./config/logger.js";
@@ -36,6 +38,7 @@ export interface BuildAppOptions {
   businessesService?: BusinessesService;
   importsService?: ImportsService;
   customersService?: CustomersService;
+  customerImportsService?: CustomerImportsService;
   invoicesService?: InvoicesService;
   invoiceImportsService?: InvoiceImportsService;
   reconciliationService?: ReconciliationService;
@@ -43,6 +46,7 @@ export interface BuildAppOptions {
   exceptionsService?: ExceptionsService;
   ledgerService?: LedgerService;
   reportsService?: ReportsService;
+  accountantOperationsService?: AccountantOperationsService;
   /** Pass false in tests to keep output quiet. */
   logger?: FastifyServerOptions["logger"];
 }
@@ -76,6 +80,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     businessesService: options.businessesService,
     importsService: options.importsService,
     customersService: options.customersService,
+    customerImportsService: options.customerImportsService,
     invoicesService: options.invoicesService,
     invoiceImportsService: options.invoiceImportsService,
     reconciliationService: options.reconciliationService,
@@ -83,6 +88,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     exceptionsService: options.exceptionsService,
     ledgerService: options.ledgerService,
     reportsService: options.reportsService,
+    accountantOperationsService: options.accountantOperationsService,
   });
 
   return app;

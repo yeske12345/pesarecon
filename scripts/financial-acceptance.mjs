@@ -105,9 +105,9 @@ const mpesaCsv = [
   'Receipt No.,Completion Time,Details,Paid In,Withdrawn,Other Party,Account',
   `QA-PART-A-${suffix},20/11/2026 09:00:00,Customer payment,40.00,0.00,Acceptance Customer,REF-PART-${suffix}`,
   `QA-PART-B-${suffix},20/11/2026 09:10:00,Customer payment,60.00,0.00,Acceptance Customer,REF-PART-${suffix}`,
-  `QA-SPLIT-${suffix},20/11/2026 09:20:00,Customer payment,100.00,0.00,Split Customer,`,
+  `QA-SPLIT-${suffix},20/11/2026 09:20:00,Customer payment,100.00,0.00,Independent Payer,`,
   `QA-OVER-${suffix},20/11/2026 09:30:00,Customer payment,30.00,0.00,Overpayment Customer,REF-OVER-${suffix}`,
-  `QA-REV-${suffix},20/11/2026 10:00:00,Reversal,0.00,40.00,Safaricom,REF-PART-${suffix}`,
+  `QA-REV-${suffix},20/11/2026 10:00:00,Reversal,0.00,40.00,Safaricom,REF-REV-${suffix}`,
 ].join('\n') + '\n';
 const statementUpload = await upload(`/businesses/${businessId}/imports`, `acceptance-mpesa-${suffix}.csv`, mpesaCsv, { name: 'paymentAccountId', value: accountId });
 const statementBatchId = statementUpload.batch.id;
@@ -135,7 +135,7 @@ const proposalFor = (transactionId) => detail.proposals.find((proposal) => propo
 const partProposalA = proposalFor(paymentA.id);
 const partProposalB = proposalFor(paymentB.id);
 const overProposal = proposalFor(overPayment.id);
-assert(partProposalA?.status === 'AUTOMATICALLY_ACCEPTED' && partProposalB?.status === 'AUTOMATICALLY_ACCEPTED', 'Expected two exact-reference proposals for the partial-payment invoice.');
+assert(partProposalA?.status === 'SUGGESTED' && partProposalB?.status === 'SUGGESTED' && partProposalA.matchRule === 'EXACT_REFERENCE' && partProposalB.matchRule === 'EXACT_REFERENCE', 'Expected two reviewable exact-reference proposals for the partial-payment invoice.');
 assert(overProposal?.status === 'SUGGESTED' && overProposal.proposedAmountMinor === '2000', 'Overpayment should remain a suggestion capped at the invoice balance.');
 check('Reconciliation creates two exact partial-payment proposals and one overpayment suggestion', detail.proposals.length === 3);
 

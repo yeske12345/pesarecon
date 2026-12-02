@@ -120,6 +120,34 @@
       "when": 1795964075156,
       "tag": "0016_shiny_zombie",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796128987107,
+      "tag": "0017_powerful_kitty_pryde",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796129020021,
+      "tag": "0018_amused_pestilence",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796130390181,
+      "tag": "0019_cool_supreme_intelligence",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796131509439,
+      "tag": "0020_fast_maelstrom",
+      "breakpoints": true
     }
   ]
 }

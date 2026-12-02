@@ -1,7 +1,7 @@
 import { ApiClientError } from "@/lib/api-client";
 
 export type ReportType = "SUMMARY" | "OUTSTANDING_INVOICES" | "UNALLOCATED_PAYMENTS" | "AUDIT_ACTIVITY";
-export type ReportFormat = "csv" | "xlsx";
+export type ReportFormat = "csv" | "xlsx" | "pdf";
 
 export interface DownloadReportInput {
   businessId: string;
@@ -9,12 +9,14 @@ export interface DownloadReportInput {
   format: ReportFormat;
   from?: string;
   to?: string;
+  preparedBy?: string;
 }
 
 export async function downloadBusinessReport(input: DownloadReportInput): Promise<string> {
   const query = new URLSearchParams({ format: input.format });
   if (input.from) query.set("from", input.from);
   if (input.to) query.set("to", input.to);
+  if (input.preparedBy?.trim()) query.set("preparedBy", input.preparedBy.trim());
   const response = await fetch(
     `/api/v1/businesses/${encodeURIComponent(input.businessId)}/reports/${input.reportType}/export?${query.toString()}`,
     { method: "GET", credentials: "include" },

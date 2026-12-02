@@ -80,7 +80,7 @@ export const businesses = pgTable(
     createdAt: createdAtColumn(),
     updatedAt: updatedAtColumn(),
   },
-  (table) => [index("businesses_workspace_id_idx").on(table.workspaceId)]
+  (table) => [uniqueIndex("businesses_workspace_id_id_unique").on(table.workspaceId, table.id), index("businesses_workspace_id_idx").on(table.workspaceId)]
 );
 
 export const businessMemberships = pgTable(

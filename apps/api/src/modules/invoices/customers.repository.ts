@@ -1,5 +1,13 @@
 import type { DatabaseClient } from "@ujumu/database";
-import type { CustomersRepository, CustomerRecord } from "./customers.service.js";
+import {
+  buildCustomerImportLookup,
+  classifyCustomerImportRows,
+  customerContactKeySet,
+  type CustomerContactLookup,
+  type CustomerContactValues,
+  type NormalizedCustomerImportRow,
+} from "./customer-import-validator.js";
+import type { CustomersRepository, CustomerRecord, CustomerImportInsertResult } from "./customers.service.js";
 
 function dates(row: CustomerRecord): CustomerRecord {
   return { ...row, createdAt: row.createdAt instanceof Date ? row.createdAt : new Date(row.createdAt), updatedAt: row.updatedAt instanceof Date ? row.updatedAt : new Date(row.updatedAt), archivedAt: row.archivedAt ? (row.archivedAt instanceof Date ? row.archivedAt : new Date(row.archivedAt)) : null };
@@ -88,6 +96,85 @@ export function createPostgresCustomersRepository(database: DatabaseClient): Cus
           c.external_reference AS "externalReference", c.archived_at AS "archivedAt", c.created_at AS "createdAt", c.updated_at AS "updatedAt"
       `;
       return row ? dates(row) : null;
+    },
+    async canImportForBusiness(businessId, userId) {
+      const rows = await sql<Array<{ id: string }>>`
+        SELECT b.id FROM businesses b
+        INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
+        LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
+        WHERE b.id = ${businessId} AND b.is_active = true AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+        LIMIT 1
+      `;
+      return rows.length > 0;
+    },
+    async findCustomerImportConflicts(businessId, userId, lookup) {
+      const access = await sql<Array<{ id: string }>>`
+        SELECT b.id FROM businesses b
+        INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${userId}
+        LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${userId}
+        WHERE b.id = ${businessId} AND b.is_active = true AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+        LIMIT 1
+      `;
+      if (!access.length) return null;
+      const externalReferences = lookup.externalReferences.length ? lookup.externalReferences : null;
+      const emails = lookup.emails.length ? lookup.emails : null;
+      const phoneSuffixes = lookup.phoneSuffixes.length ? lookup.phoneSuffixes : null;
+      const phoneFull = lookup.phoneFull.length ? lookup.phoneFull : null;
+      return sql<CustomerContactValues[]>`
+        SELECT external_reference AS "externalReference", email, phone
+        FROM customers
+        WHERE business_id = ${businessId} AND (
+          (${externalReferences}::text[] IS NOT NULL AND lower(btrim(coalesce(external_reference, ''))) = ANY(${externalReferences}::text[]))
+          OR (${emails}::text[] IS NOT NULL AND lower(btrim(coalesce(email, ''))) = ANY(${emails}::text[]))
+          OR (${phoneSuffixes}::text[] IS NOT NULL AND length(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g')) >= 9 AND right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 9) = ANY(${phoneSuffixes}::text[]))
+          OR (${phoneFull}::text[] IS NOT NULL AND length(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g')) BETWEEN 1 AND 8 AND regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g') = ANY(${phoneFull}::text[]))
+        )
+      `;
+    },
+    async importCustomersForBusiness(input) {
+      return sql.begin(async (tx): Promise<CustomerImportInsertResult | null> => {
+        const access = await tx<Array<{ id: string }>>`
+          SELECT b.id FROM businesses b
+          INNER JOIN workspace_memberships wm ON wm.workspace_id = b.workspace_id AND wm.user_id = ${input.userId}
+          LEFT JOIN business_memberships bm ON bm.business_id = b.id AND bm.user_id = ${input.userId}
+          WHERE b.id = ${input.businessId} AND b.is_active = true AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+          FOR UPDATE OF b
+        `;
+        if (!access.length) return null;
+        const lookup: CustomerContactLookup = buildCustomerImportLookup(input.rows);
+        const externalReferences = lookup.externalReferences.length ? lookup.externalReferences : null;
+        const emails = lookup.emails.length ? lookup.emails : null;
+        const phoneSuffixes = lookup.phoneSuffixes.length ? lookup.phoneSuffixes : null;
+        const phoneFull = lookup.phoneFull.length ? lookup.phoneFull : null;
+        const existing = await tx<CustomerContactValues[]>`
+          SELECT external_reference AS "externalReference", email, phone
+          FROM customers
+          WHERE business_id = ${input.businessId} AND (
+            (${externalReferences}::text[] IS NOT NULL AND lower(btrim(coalesce(external_reference, ''))) = ANY(${externalReferences}::text[]))
+            OR (${emails}::text[] IS NOT NULL AND lower(btrim(coalesce(email, ''))) = ANY(${emails}::text[]))
+            OR (${phoneSuffixes}::text[] IS NOT NULL AND length(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g')) >= 9 AND right(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g'), 9) = ANY(${phoneSuffixes}::text[]))
+            OR (${phoneFull}::text[] IS NOT NULL AND length(regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g')) BETWEEN 1 AND 8 AND regexp_replace(coalesce(phone, ''), '[^0-9]', '', 'g') = ANY(${phoneFull}::text[]))
+          )
+        `;
+        const classification = classifyCustomerImportRows(input.rows, customerContactKeySet(existing));
+        if (!classification.accepted.length) {
+          return { inserted: 0, customers: [], duplicates: classification.duplicates };
+        }
+        const payload = classification.accepted.map((row: NormalizedCustomerImportRow) => ({
+          name: row.name,
+          phone: row.phone,
+          email: row.email,
+          external_reference: row.externalReference,
+        }));
+        const inserted = await tx<CustomerRecord[]>`
+          INSERT INTO customers (business_id, name, phone, email, external_reference)
+          SELECT ${input.businessId}, parsed.name, parsed.phone, parsed.email, parsed.external_reference
+          FROM jsonb_to_recordset(${JSON.stringify(payload)}::jsonb) AS parsed(name text, phone text, email text, external_reference text)
+          RETURNING id, business_id AS "businessId", name, phone, email,
+            external_reference AS "externalReference", archived_at AS "archivedAt", created_at AS "createdAt", updated_at AS "updatedAt"
+        `;
+        return { inserted: inserted.length, customers: inserted.map(dates), duplicates: classification.duplicates };
+      });
     },
   };
 }

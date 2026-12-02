@@ -27,8 +27,9 @@ export function ReportsPage() {
   const [reportType, setReportType] = useState<ReportType>("SUMMARY");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [preparedBy, setPreparedBy] = useState("");
   const exportMutation = useMutation({
-    mutationFn: (format: ReportFormat) => downloadBusinessReport({ businessId: selectedBusinessId, reportType, format, from: from || undefined, to: to || undefined }),
+    mutationFn: (format: ReportFormat) => downloadBusinessReport({ businessId: selectedBusinessId, reportType, format, from: from || undefined, to: to || undefined, preparedBy: format === "pdf" ? preparedBy : undefined }),
   });
   const invalidRange = Boolean(from && to && from > to);
   const exportDisabled = !selectedBusinessId || exportMutation.isPending || invalidRange;
@@ -63,10 +64,10 @@ export function ReportsPage() {
       <Card>
         <CardHeader>
           <CardTitle>Export a report</CardTitle>
-          <CardDescription>Choose a business report and optional inclusive date range. The summary above remains the live all-time snapshot; dates below apply to the downloaded report.</CardDescription>
+          <CardDescription>Choose a business report and optional inclusive date range. PDF exports include a client-ready header and optional preparer name. The summary above remains the live all-time snapshot.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <label className="grid gap-1.5 text-xs font-medium">Report
               <Select value={reportType} onValueChange={(value) => { exportMutation.reset(); setReportType(value as ReportType); }}>
                 <SelectTrigger aria-label="Select report"><SelectValue placeholder="Choose report" /></SelectTrigger>
@@ -75,9 +76,11 @@ export function ReportsPage() {
             </label>
             <label className="grid gap-1.5 text-xs font-medium">From date<Input type="date" value={from} onChange={(event) => { setFrom(event.target.value); exportMutation.reset(); }} /></label>
             <label className="grid gap-1.5 text-xs font-medium">To date<Input type="date" value={to} onChange={(event) => { setTo(event.target.value); exportMutation.reset(); }} /></label>
-            <div className="flex items-end gap-2">
+            <label className="grid gap-1.5 text-xs font-medium">Prepared by (PDF)<Input value={preparedBy} maxLength={90} placeholder="Accounting practice name" onChange={(event) => { setPreparedBy(event.target.value); exportMutation.reset(); }} /></label>
+            <div className="flex flex-wrap items-end gap-2">
               <Button variant="outline" className="flex-1" disabled={exportDisabled} onClick={() => exportMutation.mutate("csv")}><Download className="h-4 w-4" />CSV</Button>
-              <Button className="flex-1" disabled={exportDisabled} onClick={() => exportMutation.mutate("xlsx")}><Download className="h-4 w-4" />XLSX</Button>
+              <Button variant="outline" className="flex-1" disabled={exportDisabled} onClick={() => exportMutation.mutate("xlsx")}><Download className="h-4 w-4" />XLSX</Button>
+              <Button className="flex-1" disabled={exportDisabled} onClick={() => exportMutation.mutate("pdf")}><Download className="h-4 w-4" />PDF</Button>
             </div>
           </div>
           <p className="text-xs text-muted-foreground">{reports.find((report) => report.type === reportType)?.detail} Exports are limited to 50,000 rows. Use a narrower date range for larger datasets.</p>

@@ -1,0 +1,1 @@
+ALTER TABLE "bank_statement_entries" ALTER COLUMN "running_balance_minor" DROP NOT NULL;

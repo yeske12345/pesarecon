@@ -214,3 +214,27 @@
 - Workspace data remains isolated. Existing Acacia records stay in their current workspace; switching practices changes the client directory and does not move or duplicate financial data.
 - Invitation email delivery is not configured. Owners/admins create an invitation and share the one-time link themselves; the interface states this explicitly.
 - Added database migrations for workspace invitations, Admin role support and unique pending invitations. PostgreSQL integration tests cover invitation email binding, single-use tokens, assigned client roles, Admin access, role restrictions and team-directory assignments. Frontend tests cover account switching and authentication return paths.
+
+
+## 2026-11-30 fresh verification and reconciliation safeguard
+
+- Fresh full workspace verification with the local `.env` and PostgreSQL configured: **262 tests passed, zero skipped** (API 148, web 62, database 8, reconciliation 28, shared 16). Workspace typechecks, production builds and Drizzle migration check passed. The build emitted only third-party Zod/Rollup annotation warnings.
+- The financial acceptance run exposed a matcher false positive: a generated receipt suffix shared with an invoice reference could create high reference similarity despite unrelated payer identity. The probabilistic matcher now requires a corroborating name signal alongside fuzzy-reference similarity; phone and previously approved payer evidence remain independent identity signals.
+- Added a regression test for unrelated references sharing a generated suffix. Reconciliation package verification after the change: **29 tests passed** and package build passed.
+- Updated the synthetic financial acceptance fixture so its unrelated payment is not confused with the partial-payment invoice, and its debit reversal uses a separate reference so the test can exercise the intended manual-link-after-allocation workflow.
+- Local synthetic financial API acceptance after the fix: **18/18 checks passed**, including imports, exact-reference partial payments, split allocation, overpayment handling, reversal linking, allocation reversal, audit history and business isolation.
+- The full workspace suite was run immediately before the matcher safeguard; after the safeguard, the affected reconciliation package and full 18-check API acceptance journey passed. A second full workspace run has not yet been performed.
+- B10 remains IN PROGRESS: full browser form-submission journey, independent security review, production-like HTTPS/session checks, production host/secrets/monitoring, remote CI and pilot privacy/operator approval remain. No commit, push, merge or deployment was performed.
+
+## 2026-12-02 full verification and authentication-flow fix
+
+- Fixed the authenticated workspace-directory loading race. The shared business context now waits for the authentication check to complete before querying workspaces and client businesses, preventing an initial anonymous 401 from leaving the app stuck on “Businesses unavailable” after login.
+- Added a regression test proving the directory remains disabled until authentication is ready, then loads workspaces and businesses successfully.
+- Corrected migration `0014_cooing_steel_serpent.sql`, replacing a literal `\\n` between SQL statements with a real statement-breakpoint newline. A fresh, isolated PostgreSQL verification database applied the complete migration history successfully; the normal development database was not used for schema setup.
+- Fresh full workspace test run against the isolated PostgreSQL database: **193 tests passed, zero failed and zero skipped across 45 test files**.
+- All workspace typechecks and production builds passed. Drizzle migration check and `git diff --check` passed.
+- Production-build browser smoke: **21 checks passed, zero failed**, covering all 10 main pages at mobile width, desktop reports context, authentication, workspace/client selection, payment-account selection, manual allocation and imported-reversal dialogs, invoice allocation reversal, and accessibility basics.
+- Synthetic financial API acceptance: **18/18 checks passed**, including invoice and statement imports, partial and split allocations, over-allocation rejection, overpayment retention, reversal linking, allocation reversal, audit history and business isolation.
+- Full dependency audit and production dependency audit both report **no known vulnerabilities**.
+- Updated browser-smoke page-title expectations for the current Imports and Settings headings.
+- B10 remains IN PROGRESS. Full browser submission of the complete partial/split/overpayment/reversal journey, independent security review, production-like HTTPS/session/CSRF verification, production host/secrets/private storage/monitoring and pilot privacy/operator sign-off remain release gates. No production deployment or approval for external client data is implied by this local verification.

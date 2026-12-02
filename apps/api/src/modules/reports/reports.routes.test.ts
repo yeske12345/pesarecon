@@ -55,6 +55,19 @@ describe("report export routes", () => {
     } finally { await app.close(); }
   });
 
+  it("returns a private PDF attachment and passes the preparer label to the renderer", async () => {
+    const { app } = await setup();
+    try {
+      const response = await app.inject({ method: "GET", url: `/api/v1/businesses/${businessId}/reports/SUMMARY/export?format=pdf&preparedBy=North%20Star%20Accountants`, headers: { cookie: `${SESSION_COOKIE_NAME}=owner` } });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers["content-type"]).toBe("application/pdf");
+      expect(response.headers["content-disposition"]).toContain("ujumu-summary-all-time.pdf");
+      expect(response.headers["cache-control"]).toBe("private, no-store");
+      expect(response.body.startsWith("%PDF-1.4")).toBe(true);
+      expect(response.body).toContain("Prepared by: North Star Accountants");
+    } finally { await app.close(); }
+  });
+
   it("rejects unauthenticated exports", async () => {
     const { app } = await setup();
     try {

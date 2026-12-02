@@ -17,9 +17,11 @@ const formSchema = z.object({
 });
 type FormValues = z.infer<typeof formSchema>;
 
-interface Props { customer?: CustomerSummary; onSave: (input: CustomerInput) => Promise<void>; }
-export function CustomerDialog({ customer, onSave }: Props) {
-  const [open, setOpen] = React.useState(false);
+interface Props { customer?: CustomerSummary; onSave: (input: CustomerInput) => Promise<void>; open?: boolean; onOpenChange?: (open: boolean) => void; }
+export function CustomerDialog({ customer, onSave, open: controlledOpen, onOpenChange }: Props) {
+  const [internalOpen, setInternalOpen] = React.useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = onOpenChange ?? setInternalOpen;
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -36,7 +38,7 @@ export function CustomerDialog({ customer, onSave }: Props) {
     } catch (error) { setSubmitError(error instanceof Error ? error.message : "Unable to save this customer."); }
   };
   return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger asChild>{customer ? <Button size="sm" variant="outline"><Pencil className="h-3.5 w-3.5" />Edit</Button> : <Button size="sm"><Plus className="h-4 w-4" />Add Customer</Button>}</DialogTrigger>
+    {controlledOpen === undefined && <DialogTrigger asChild>{customer ? <Button size="sm" variant="outline"><Pencil className="h-3.5 w-3.5" />Edit</Button> : <Button size="sm"><Plus className="h-4 w-4" />Add Customer</Button>}</DialogTrigger>}
     <DialogContent>
       <DialogHeader><DialogTitle>{customer ? "Edit Customer" : "Add Customer"}</DialogTitle><DialogDescription>Customer details are stored only within the selected client business.</DialogDescription></DialogHeader>
       <form onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
