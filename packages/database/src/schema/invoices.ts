@@ -43,6 +43,13 @@ export const invoices = pgTable(
   },
   (table) => [
     unique("invoices_business_id_id_unique").on(table.businessId, table.id),
+    // Lets receivables records reference an invoice only when it belongs to the
+    // same business and customer. Trivially unique because id is the primary key.
+    unique("invoices_business_customer_id_id_unique").on(
+      table.businessId,
+      table.customerId,
+      table.id
+    ),
     uniqueIndex("invoices_business_id_invoice_number_normalized_unique").on(
       table.businessId,
       sql`lower(btrim(${table.invoiceNumber}))`

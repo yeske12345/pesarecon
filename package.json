@@ -28,7 +28,9 @@
     "db:up": "docker compose up -d db",
     "db:down": "docker compose stop db",
     "demo:seed": "node scripts/seed-demo.mjs",
+    "bootstrap:owner": "pnpm --filter @ujumu/database build && pnpm --filter @ujumu/api bootstrap:owner",
     "e2e:smoke": "node scripts/browser-smoke.mjs",
-    "e2e:financial": "node scripts/financial-acceptance.mjs"
+    "e2e:financial": "node scripts/financial-acceptance.mjs",
+    "e2e:financial-browser": "node scripts/browser-financial-acceptance.mjs"
   }
 }

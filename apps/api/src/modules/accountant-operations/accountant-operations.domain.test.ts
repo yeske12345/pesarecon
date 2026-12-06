@@ -191,19 +191,19 @@ describe("bank settlement to M-Pesa review", () => {
 });
 
 describe("month-end close readiness", () => {
-  it("blocks close when imports, exceptions or reviews are outstanding", () => {
+  it("blocks close for unresolved exceptions and evidence discrepancies, not universally missing source types", () => {
     const result = calculateCloseReadiness({
       hasMpesaActivity: true, hasBankStatement: true, hasEtimsSales: false, hasEtimsPurchases: true,
       openExceptions: 2, unmatchedBankEntries: 1, etimsReviewFindings: 1, bankBalanceMismatches: 0, rejectedImportRows: 3,
     });
     expect(result.ready).toBe(false);
     expect(result.blockers.map((item) => item.code)).toEqual([
-      "ETIMS_SALES_MISSING", "OPEN_EXCEPTIONS", "UNMATCHED_BANK_ENTRIES", "ETIMS_REVIEW_REQUIRED", "REJECTED_IMPORT_ROWS",
+      "OPEN_EXCEPTIONS", "UNMATCHED_BANK_ENTRIES", "ETIMS_REVIEW_REQUIRED", "REJECTED_IMPORT_ROWS",
     ]);
   });
-  it("allows readiness only when every required checkpoint is satisfied", () => {
+  it("allows a client with no M-Pesa, bank or eTIMS data when there are no actual discrepancies", () => {
     expect(calculateCloseReadiness({
-      hasMpesaActivity: true, hasBankStatement: true, hasEtimsSales: true, hasEtimsPurchases: true,
+      hasMpesaActivity: false, hasBankStatement: false, hasEtimsSales: false, hasEtimsPurchases: false,
       openExceptions: 0, unmatchedBankEntries: 0, etimsReviewFindings: 0, bankBalanceMismatches: 0, rejectedImportRows: 0,
     })).toEqual({ ready: true, blockers: [] });
   });

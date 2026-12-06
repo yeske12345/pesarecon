@@ -8,9 +8,14 @@ export interface CustomerSummary {
   phone: string | null;
   email: string | null;
   externalReference: string | null;
+  aliases?: string[];
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+export interface CustomerAliasSummary {
+  id: string; businessId: string; customerId: string; alias: string; normalizedAlias: string;
+  createdBy: string | null; createdAt: string;
 }
 export interface CustomerInput {
   name: string;
@@ -52,3 +57,36 @@ function useCustomerArchiveAction(businessId: string, action: "archive" | "resto
 }
 export function useArchiveCustomer(businessId: string) { return useCustomerArchiveAction(businessId, "archive"); }
 export function useRestoreCustomer(businessId: string) { return useCustomerArchiveAction(businessId, "restore"); }
+
+export function useCustomerAliases(businessId: string, customerId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["customer-aliases", businessId, customerId],
+    queryFn: () => apiRequest<{ aliases: CustomerAliasSummary[] }>(`/businesses/${businessId}/customers/${customerId}/aliases`),
+    enabled: Boolean(businessId && customerId && enabled),
+    retry: false,
+  });
+}
+
+export function useAddCustomerAlias(businessId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ customerId, alias }: { customerId: string; alias: string }) =>
+      apiRequest<{ alias: CustomerAliasSummary }>(`/businesses/${businessId}/customers/${customerId}/aliases`, { method: "POST", body: JSON.stringify({ alias }) }),
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({ queryKey: ["customer-aliases", businessId, variables.customerId] });
+      void queryClient.invalidateQueries({ queryKey: ["customers", businessId] });
+    },
+  });
+}
+
+export function useRemoveCustomerAlias(businessId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ customerId, aliasId }: { customerId: string; aliasId: string }) =>
+      apiRequest<{ removed: boolean }>(`/businesses/${businessId}/customers/${customerId}/aliases/${aliasId}`, { method: "DELETE" }),
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({ queryKey: ["customer-aliases", businessId, variables.customerId] });
+      void queryClient.invalidateQueries({ queryKey: ["customers", businessId] });
+    },
+  });
+}

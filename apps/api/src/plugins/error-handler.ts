@@ -1,6 +1,7 @@
 import {
   ERROR_CODES,
   ValidationError,
+  ConflictError,
   isAppError,
   toApiErrorBody,
   type ErrorCode,
@@ -45,6 +46,12 @@ export function registerErrorHandler(app: FastifyInstance): void {
 
     if (isAppError(error)) {
       return reply.status(error.statusCode).send(toApiErrorBody(error, requestId));
+    }
+
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "P0001" &&
+        "message" in error && typeof error.message === "string" && error.message.startsWith("Accounting period ")) {
+      const conflict = new ConflictError("This accounting period is submitted for review or locked. An authorised reviewer must request changes or a workspace owner must reopen it before changing dated financial records.");
+      return reply.status(conflict.statusCode).send(toApiErrorBody(conflict, requestId));
     }
 
     if (error instanceof ZodError) {

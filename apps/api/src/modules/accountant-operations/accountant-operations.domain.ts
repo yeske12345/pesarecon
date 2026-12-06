@@ -385,10 +385,9 @@ export interface CloseReadinessInput {
 export interface CloseReadiness { ready: boolean; blockers: Array<{ code: string; label: string; count?: number }>; }
 export function calculateCloseReadiness(input: CloseReadinessInput): CloseReadiness {
   const blockers: CloseReadiness["blockers"] = [];
-  if (!input.hasMpesaActivity) blockers.push({ code: "MPESA_NOT_REVIEWED", label: "No M-Pesa activity/import was found for this period." });
-  if (!input.hasBankStatement) blockers.push({ code: "BANK_STATEMENT_MISSING", label: "Bank statement has not been imported." });
-  if (!input.hasEtimsSales) blockers.push({ code: "ETIMS_SALES_MISSING", label: "eTIMS sales report has not been imported." });
-  if (!input.hasEtimsPurchases) blockers.push({ code: "ETIMS_PURCHASES_MISSING", label: "eTIMS purchase report has not been imported." });
+  // Source presence is client-specific. A payroll-only or non-VAT client must
+  // not be blocked by a missing eTIMS export or a bank/M-Pesa account it does
+  // not use. Required evidence is governed by the selected close checklist.
   if (input.openExceptions > 0) blockers.push({ code: "OPEN_EXCEPTIONS", label: "Open reconciliation exceptions remain.", count: input.openExceptions });
   if (input.unmatchedBankEntries > 0) blockers.push({ code: "UNMATCHED_BANK_ENTRIES", label: "Bank entries still need review.", count: input.unmatchedBankEntries });
   if (input.etimsReviewFindings > 0) blockers.push({ code: "ETIMS_REVIEW_REQUIRED", label: "eTIMS records need review.", count: input.etimsReviewFindings });

@@ -9,12 +9,16 @@ export interface LinkTransactionReversalInput { businessId: string; userId: stri
 export interface ReverseAllocationInput { businessId: string; userId: string; allocationId: string; amountMinor: string; reason: string; idempotencyKey: string; }
 export interface AllocationRecord { id: string; businessId: string; transactionId: string; invoiceId: string; amountMinor: string; allocationType: string; source: string; createdBy: string | null; createdAt: string; }
 export interface AllocationReversalRecord { id: string; allocationId: string; amountMinor: string; reason: string; reversedBy: string; createdAt: string; }
+export interface BulkAcceptProposalsInput { businessId: string; userId: string; runId: string; proposalIds: string[]; idempotencyKey: string; }
+export interface BulkProposalOutcome { proposalId: string; status: "SUCCEEDED" | "SKIPPED" | "FAILED"; message: string; allocation?: AllocationRecord; }
+export interface BulkAcceptProposalsResult { operationId: string; outcomes: BulkProposalOutcome[]; succeeded: number; failed: number; replayed: boolean; }
 export interface FinancialOperationsRepository {
   createManualAllocation(input: ManualAllocationInput): Promise<{ allocation: AllocationRecord } | null>;
   acceptProposal(input: AcceptProposalInput): Promise<{ allocation: AllocationRecord } | null>;
   rejectProposal(input: RejectProposalInput): Promise<{ proposalId: string; status: "REJECTED" } | null>;
   reverseAllocation(input: ReverseAllocationInput): Promise<{ reversal: AllocationReversalRecord } | null>;
   linkTransactionReversal(input: LinkTransactionReversalInput): Promise<{ transactionId: string; originalTransactionId: string; linked: true } | null>;
+  acceptProposalsBulk(input: BulkAcceptProposalsInput): Promise<BulkAcceptProposalsResult | null>;
 }
 type AnyRow = Record<string, unknown>;
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -105,7 +109,7 @@ export function createPostgresFinancialOperationsRepository(database: DatabaseCl
     return { reversal: reversal(row) };
   }
 
-  return {
+  const repository: FinancialOperationsRepository = {
     async createManualAllocation(input) {
       const amount = positive(input.amountMinor);
       const fp = hash({operation:"MANUAL_ALLOCATION",businessId:input.businessId,transactionId:input.transactionId,invoiceId:input.invoiceId,amountMinor:input.amountMinor});
@@ -357,5 +361,80 @@ export function createPostgresFinancialOperationsRepository(database: DatabaseCl
         throw new ConflictError("An allocation reversal with this idempotency key already exists.");
       }
     },
+
+    async acceptProposalsBulk(input) {
+      const proposalIds = [...new Set(input.proposalIds)].sort();
+      const requestHash = hash({ operation: "BULK_ACCEPT_PROPOSALS", businessId: input.businessId, runId: input.runId, proposalIds });
+      if (!(await canManage(sql, input.businessId, input.userId))) return null;
+      const operationId = await sql.begin(async (tx) => {
+        if (!(await canManage(tx, input.businessId, input.userId))) return null;
+        const [created] = await tx<Array<{ id: string }>>`
+          INSERT INTO bulk_operations (business_id, idempotency_key, operation_type, request_hash, status, actor_user_id)
+          VALUES (${input.businessId}, ${input.idempotencyKey}, 'BULK_RECONCILIATION', ${requestHash}, 'PENDING', ${input.userId})
+          ON CONFLICT DO NOTHING RETURNING id
+        `;
+        if (created) return created.id;
+        const [existing] = await tx<Array<{ id: string; requestHash: string; status: string; response: Omit<BulkAcceptProposalsResult, "operationId" | "replayed"> | null }>>`
+          SELECT id, request_hash AS "requestHash", status, response FROM bulk_operations
+          WHERE business_id = ${input.businessId} AND idempotency_key = ${input.idempotencyKey} FOR UPDATE
+        `;
+        if (!existing) throw new ConflictError("The idempotency key could not be matched to an operation.");
+        if (existing.requestHash !== requestHash) throw new ConflictError("This idempotency key was already used for a different bulk request.");
+        if (existing.status !== "COMPLETED" || !existing.response) throw new ConflictError("This bulk request is still being processed. Retry shortly.");
+        return { replay: { operationId: existing.id, ...existing.response, replayed: true as const } };
+      });
+      if (operationId === null) return null;
+      if (typeof operationId === "object") return operationId.replay;
+      const operationIdString = operationId;
+      const run = await sql<Array<{ id: string }>>`SELECT id FROM reconciliation_runs WHERE business_id = ${input.businessId} AND id = ${input.runId} LIMIT 1`;
+      if (!run.length) {
+        await sql`UPDATE bulk_operations SET status = 'FAILED', completed_at = now() WHERE id = ${operationIdString}`;
+        return null;
+      }
+      const proposals = await sql<Array<{ id: string; matchRule: string; confidence: string; status: string; explanation: Record<string, unknown> }>>`
+        SELECT id, match_rule AS "matchRule", confidence, status, explanation FROM match_proposals
+        WHERE business_id = ${input.businessId} AND reconciliation_run_id = ${input.runId} AND id = ANY(${proposalIds}::uuid[])
+      `;
+      const byId = new Map(proposals.map((proposal) => [proposal.id, proposal]));
+      const outcomes: BulkProposalOutcome[] = [];
+      for (const proposalId of proposalIds) {
+        const proposal = byId.get(proposalId);
+        if (!proposal) { outcomes.push({ proposalId, status: "FAILED", message: "Proposal not found in this run." }); continue; }
+        if (proposal.status !== "SUGGESTED" && proposal.status !== "AUTOMATICALLY_ACCEPTED") { outcomes.push({ proposalId, status: "SKIPPED", message: `Proposal is already ${proposal.status.toLowerCase()}.` }); continue; }
+        const evidence = (proposal.explanation?.evidence ?? {}) as Record<string, unknown>;
+        const overpayment = evidence.overpayment === true;
+        const exactRule = proposal.matchRule === "EXACT_RECEIPT_CODE" || proposal.matchRule === "EXACT_REFERENCE";
+        if (!exactRule || proposal.confidence !== "HIGH" || overpayment) {
+          outcomes.push({ proposalId, status: "FAILED", message: "Only high-confidence exact-reference proposals without an overpayment can be accepted in bulk. Accept this proposal individually after review." });
+          continue;
+        }
+        try {
+          const accepted = await repository.acceptProposal({
+            businessId: input.businessId, userId: input.userId, runId: input.runId, proposalId,
+            idempotencyKey: `bulk-${hash({ operationId: operationIdString, proposalId }).slice(0, 32)}`,
+          });
+          if (!accepted) { outcomes.push({ proposalId, status: "FAILED", message: "Proposal not found or access denied." }); continue; }
+          outcomes.push({ proposalId, status: "SUCCEEDED", message: "Allocated.", allocation: accepted.allocation });
+        } catch (error) {
+          outcomes.push({ proposalId, status: "FAILED", message: error instanceof ConflictError ? error.message : "The proposal could not be accepted." });
+        }
+      }
+      const result = {
+        operationId: operationIdString,
+        outcomes,
+        succeeded: outcomes.filter((item) => item.status === "SUCCEEDED").length,
+        failed: outcomes.filter((item) => item.status !== "SUCCEEDED").length,
+        replayed: false,
+      };
+      const stored: Omit<BulkAcceptProposalsResult, "operationId" | "replayed"> = { outcomes: result.outcomes, succeeded: result.succeeded, failed: result.failed };
+      await sql.begin(async (tx) => {
+        await tx`INSERT INTO audit_events (business_id, actor_user_id, action, entity_type, entity_id, after_data)
+          VALUES (${input.businessId}, ${input.userId}, 'BULK_PROPOSAL_OPERATION', 'BUSINESS', ${input.businessId},
+            ${JSON.stringify({ operationId: operationIdString, runId: input.runId, requested: proposalIds.length, succeeded: result.succeeded, failed: result.failed })}::jsonb)`;
+        await tx`UPDATE bulk_operations SET status = 'COMPLETED', response = ${JSON.stringify(stored)}::jsonb, completed_at = now() WHERE id = ${operationIdString}`;
+      });
+      return result;
+    },
   };
+  return repository;
 }

@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type { BusinessMembershipRole, WorkspaceRole } from "@ujumu/shared";
 import {
   boolean,
+  check,
   text,
   timestamp,
   uuid as uuidType,
@@ -21,6 +22,35 @@ export const workspaces = pgTable("workspaces", {
   createdAt: createdAtColumn(),
   updatedAt: updatedAtColumn(),
 });
+
+/**
+ * Workspace-level identity applied to generated PDF reports. Logo URLs are
+ * deliberately not stored: rendering must never fetch a user-supplied remote
+ * image (SSRF), and there is no workspace logo storage in this release.
+ */
+export const workspaceReportBranding = pgTable(
+  "workspace_report_branding",
+  {
+    id: uuidPrimaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    practiceName: varchar("practice_name", { length: 120 }).notNull(),
+    accentColor: varchar("accent_color", { length: 7 }).notNull().default("#123D4A"),
+    footerNote: varchar("footer_note", { length: 200 }),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAtColumn(),
+    updatedAt: updatedAtColumn(),
+  },
+  (table) => [
+    uniqueIndex("workspace_report_branding_workspace_id_unique").on(table.workspaceId),
+    index("workspace_report_branding_updated_by_idx").on(table.updatedBy),
+    check(
+      "workspace_report_branding_accent_color_check",
+      sql`${table.accentColor} ~ '^#[0-9A-Fa-f]{6}$'`
+    ),
+  ]
+);
 
 export const workspaceMemberships = pgTable(
   "workspace_memberships",

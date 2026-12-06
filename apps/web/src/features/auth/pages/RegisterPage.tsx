@@ -13,26 +13,39 @@ const schema = z.object({
   fullName: z.string().trim().min(2, "Enter your full name.").max(255),
   email: z.string().trim().email("Enter a valid email address."),
   password: z.string().min(8, "Use at least 8 characters.").max(128),
+  invitationToken: z.string().trim().optional().default(""),
 });
-type FormValues = z.infer<typeof schema>;
+type FormInput = z.input<typeof schema>;
+type FormValues = z.output<typeof schema>;
 
 export function RegisterPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedReturn = searchParams.get("returnTo");
   const returnTo = requestedReturn?.startsWith("/") && !requestedReturn.startsWith("//") ? requestedReturn : "/workspace/setup";
+  const invitationTokenFromReturn = React.useMemo(() => {
+    try {
+      const target = new URL(returnTo, window.location.origin);
+      return target.pathname === "/workspace/add" ? target.searchParams.get("token") ?? "" : "";
+    } catch {
+      return "";
+    }
+  }, [returnTo]);
   const { register: createAccount } = useAuth();
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<FormValues>({ resolver: zodResolver(schema) });
+  } = useForm<FormInput, unknown, FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: { invitationToken: invitationTokenFromReturn },
+  });
 
   const onSubmit = async (values: FormValues) => {
     setSubmitError(null);
     try {
-      await createAccount(values);
+      await createAccount({ ...values, invitationToken: values.invitationToken.trim() || undefined });
       navigate(returnTo, { replace: true });
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "Unable to create your account.");
@@ -49,7 +62,7 @@ export function RegisterPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">Create your account</CardTitle>
-            <CardDescription>Start with your own secure workspace.</CardDescription>
+            <CardDescription>For the controlled pilot, use the invitation code shared by your practice owner or Ujumu administrator. It must match your email address.</CardDescription>
           </CardHeader>
           <CardContent>
             <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
@@ -62,6 +75,10 @@ export function RegisterPage() {
                 <Label htmlFor="register-email">Email</Label>
                 <Input id="register-email" type="email" autoComplete="email" {...register("email")} />
                 {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="register-invitation">Invitation code</Label>
+                <Input id="register-invitation" autoComplete="off" spellCheck={false} {...register("invitationToken")} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="register-password">Password</Label>

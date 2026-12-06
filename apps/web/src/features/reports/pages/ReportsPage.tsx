@@ -13,6 +13,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useDashboardSummary } from "@/features/dashboard/hooks/use-dashboard-summary";
 import { useBusinessContext } from "@/hooks/use-business-context";
 import { downloadBusinessReport, type ReportFormat, type ReportType } from "../api/reports.api";
+import { ReportBrandingPanel } from "../components/ReportBrandingPanel";
+import { ExportProfilesPanel } from "@/features/export-profiles/components/ExportProfilesPanel";
 
 const reports: Array<{ type: ReportType; name: string; detail: string }> = [
   { type: "SUMMARY", name: "Reconciliation Summary Report", detail: "Server-calculated payment volume, allocations, outstanding balances and exception counts." },
@@ -89,6 +91,10 @@ export function ReportsPage() {
           {exportMutation.isSuccess ? <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">Downloaded {exportMutation.data}.</p> : null}
         </CardContent>
       </Card>
+
+      <ReportBrandingPanel />
+
+      <ExportProfilesPanel />
 
       <Card>
         <CardHeader>

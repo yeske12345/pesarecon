@@ -4,6 +4,11 @@ export type ReportFormat = "csv" | "xlsx" | "pdf";
 
 export interface ReportFilters { from?: string; to?: string; }
 export interface ReportColumn { key: string; header: string; }
+export interface ReportBranding {
+  practiceName: string;
+  accentColor: string;
+  footerNote: string | null;
+}
 export interface ReportDataset {
   businessId: string;
   businessName: string;
@@ -12,6 +17,7 @@ export interface ReportDataset {
   periodLabel: string;
   columns: ReportColumn[];
   rows: Array<Record<string, string | null>>;
+  branding?: ReportBranding;
 }
 export interface ReportsRepository {
   exportReport(businessId: string, userId: string, reportType: ReportType, filters: ReportFilters): Promise<ReportDataset | null>;

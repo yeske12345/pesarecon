@@ -5,6 +5,25 @@ export function normalizeReference(value: string | null): string | null {
   return normalized.length > 0 ? normalized : null;
 }
 
+/**
+ * Stronger reference form used only for candidate-similarity evidence. It is
+ * intentionally never used for exact matching: stripping prefixes and
+ * separators could otherwise turn unrelated identifiers into an exact hit.
+ */
+export function normalizeReferenceForEvidence(value: string | null): string | null {
+  const normalized = value?.normalize("NFKC").toUpperCase().trim() ?? "";
+  const compact = normalized.replace(/[^A-Z0-9]+/g, "");
+  if (!compact) return null;
+  const withoutPrefix = compact.replace(/^(?:INVOICE|INV|REF|PAYMENT|PAY|MPESA)+/, "");
+  return withoutPrefix.length > 0 ? withoutPrefix : compact;
+}
+
+/** Stable alias normalisation used for business-scoped uniqueness and search. */
+export function normalizeAlias(value: string | null): string | null {
+  const normalized = value?.normalize("NFKC").trim().replace(/\s+/g, " ").toUpperCase() ?? "";
+  return normalized.length > 0 ? normalized : null;
+}
+
 export function normalizePhone(value: string | null): string | null {
   const digits = value?.replace(/\D/g, "") ?? "";
   if (!digits) return null;

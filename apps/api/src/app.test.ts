@@ -59,6 +59,15 @@ describe("API foundation", () => {
       expect(crossOrigin.statusCode).toBe(403);
       expect(crossOrigin.json().error.code).toBe("FORBIDDEN");
 
+      // SameSite cookies are sent between sibling subdomains, so an exact
+      // Origin check must reject a hostile same-site origin too.
+      const sameSiteSibling = await app.inject({
+        method: "POST",
+        url: "/api/v1/test/csrf",
+        headers: { origin: "https://evil.ujumu.test", host: "api.ujumu.test", "sec-fetch-site": "same-site" },
+      });
+      expect(sameSiteSibling.statusCode).toBe(403);
+
       const sameOrigin = await app.inject({
         method: "POST",
         url: "/api/v1/test/csrf",
@@ -68,6 +77,31 @@ describe("API foundation", () => {
 
       const nonBrowserClient = await app.inject({ method: "POST", url: "/api/v1/test/csrf" });
       expect(nonBrowserClient.statusCode).toBe(204);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("trusts forwarded client IP headers only from configured proxy addresses", async () => {
+    const proxyEnv = loadEnv({ NODE_ENV: "test", TRUST_PROXY: "127.0.0.1" });
+    const app = await buildApp({ env: proxyEnv, database: null, logger: false });
+    app.get("/api/v1/test/client-ip", async (request) => ({ ip: request.ip }));
+    try {
+      const trustedProxy = await app.inject({
+        method: "GET",
+        url: "/api/v1/test/client-ip",
+        remoteAddress: "127.0.0.1",
+        headers: { "x-forwarded-for": "203.0.113.42" },
+      });
+      expect(trustedProxy.json().ip).toBe("203.0.113.42");
+
+      const untrustedSource = await app.inject({
+        method: "GET",
+        url: "/api/v1/test/client-ip",
+        remoteAddress: "127.0.0.2",
+        headers: { "x-forwarded-for": "203.0.113.99" },
+      });
+      expect(untrustedSource.json().ip).toBe("127.0.0.2");
     } finally {
       await app.close();
     }

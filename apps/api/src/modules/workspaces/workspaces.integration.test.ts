@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createDatabase } from "@ujumu/database";
 import { createPostgresWorkspaceRepository } from "./workspaces.repository.js";
 import { createPostgresBusinessesRepository } from "../businesses/businesses.repository.js";
+import { createPostgresAuthRepository } from "../auth/auth.repository.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describeWithDatabase = databaseUrl ? describe : describe.skip;
@@ -110,8 +111,12 @@ describeWithDatabase("workspace PostgreSQL integration", () => {
       expect(created).not.toBeNull();
       expect(created?.token).toHaveLength(43);
       expect(created?.invitation.email).toBe(memberEmail);
+      const authRepository = createPostgresAuthRepository(database);
+      await expect(authRepository.hasValidWorkspaceInvitation(memberEmail, created!.token)).resolves.toBe(true);
+      await expect(authRepository.hasValidWorkspaceInvitation("other@example.test", created!.token)).resolves.toBe(false);
       await expect(repository.acceptInvitation(created!.token, member.id, "other@example.test")).resolves.toBeNull();
       await expect(repository.acceptInvitation(created!.token, member.id, memberEmail)).resolves.toEqual({ workspaceId: workspace.id, workspaceName: workspace.name });
+      await expect(authRepository.hasValidWorkspaceInvitation(memberEmail, created!.token)).resolves.toBe(false);
       await expect(repository.acceptInvitation(created!.token, member.id, memberEmail)).resolves.toBeNull();
       await expect(repository.listForUser(member.id)).resolves.toEqual([expect.objectContaining({ id: workspace.id, role: "MEMBER" })]);
       await expect(repository.setMemberRole(workspace.id, member.id, "ADMIN", owner.id)).resolves.toBe(true);

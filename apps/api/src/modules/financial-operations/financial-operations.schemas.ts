@@ -15,3 +15,8 @@ export const reverseAllocationBody = z.object({
   reason: z.string().trim().min(3).max(500),
 });
 export const idempotencyKeyHeader = z.string().min(8).max(100).regex(/^[\x21-\x7E]+$/);
+
+export const bulkAcceptProposalsBody = z.object({
+  proposalIds: z.array(uuid).min(1).max(50).refine((ids) => new Set(ids).size === ids.length, "Proposal IDs must be unique."),
+}).strict();
+export const bulkRunParams = z.object({ businessId: uuid, runId: uuid });

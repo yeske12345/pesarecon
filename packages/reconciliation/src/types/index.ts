@@ -40,6 +40,11 @@ export interface ReconciliationInvoice {
   readonly status: InvoiceStatus;
   readonly customerName: string | null;
   readonly customerPhone: string | null;
+  /**
+   * Business-scoped customer aliases. They are weak evidence for candidate
+   * suggestions only and never participate in exact-reference matching.
+   */
+  readonly customerAliases?: readonly string[];
   readonly issueDate: string;
   readonly dueDate: string | null;
 }
@@ -63,6 +68,20 @@ export interface ReconciliationInput {
   readonly period?: ReconciliationPeriod;
   /** Optional, business-scoped history from previously approved allocations. */
   readonly historicalPayerEvidence?: readonly HistoricalPayerEvidence[];
+  /** Optional conservative matching configuration. Defaults preserve prior behaviour. */
+  readonly settings?: Partial<ReconciliationSettings>;
+}
+
+export interface ReconciliationSettings {
+  /** Use customer aliases as weak candidate evidence. */
+  readonly aliasEvidenceEnabled: boolean;
+  /** Use a stricter alphanumeric reference form for similarity evidence only. */
+  readonly referenceNormalisationEnabled: boolean;
+  readonly historicalPayerEvidenceEnabled: boolean;
+  readonly groupedSettlementsEnabled: boolean;
+  readonly probabilisticAssignmentEnabled: boolean;
+  /** Never below 0.65: lower thresholds would admit weaker identity evidence. */
+  readonly minimumProbabilisticScore: number;
 }
 
 export interface MatchExplanation {
@@ -118,6 +137,7 @@ export interface ReconciliationSummary {
 export interface ReconciliationResult {
   readonly anomalies: readonly { transactionId: string; code: "POSSIBLE_DUPLICATE" | "UNUSUAL_AMOUNT" | "PAYER_CHANGED"; severity: "LOW" | "MEDIUM" | "HIGH"; explanation: string }[];
   readonly businessId: string;
+  readonly settings: ReconciliationSettings;
   readonly proposals: readonly MatchProposal[];
   readonly transactionOutcomes: readonly TransactionOutcome[];
   readonly unmatchedTransactions: readonly UnmatchedTransaction[];

@@ -11,3 +11,8 @@ export * from "./allocations.js";
 export * from "./exceptions.js";
 export * from "./audit.js";
 export * from "./accountant-operations.js";
+export * from "./receivables.js";
+export * from "./expenses.js";
+export * from "./collaboration.js";
+export * from "./integrations.js";
+export * from "./close-workflow.js";

@@ -12,6 +12,8 @@ import {
   businessAllocationParams,
   businessProposalParams,
   acceptProposalBody,
+  bulkAcceptProposalsBody,
+  bulkRunParams,
   rejectProposalBody,
   businessTransactionParams,
   idempotencyKeyHeader,
@@ -58,6 +60,16 @@ const routes: FastifyPluginAsync<FinancialOperationsRoutesOptions> = async (app,
     const result = await getService().acceptProposal({ businessId, runId, proposalId, userId: request.auth.userId, amountMinor: body.amountMinor, idempotencyKey });
     if (!result) throw new NotFoundError("Proposal not found or access denied.");
     return reply.status(201).send({ data: result });
+  });
+
+  app.post("/businesses/:businessId/reconciliation-runs/:runId/proposals/bulk-accept", { preHandler: [authenticate] }, async (request, reply) => {
+    if (!request.auth) throw new UnauthorizedError();
+    const { businessId, runId } = parseParams(bulkRunParams, request.params);
+    const body = parseBody(bulkAcceptProposalsBody, request.body);
+    const idempotencyKey = parseWithSchema(idempotencyKeyHeader, request.headers["idempotency-key"], "Idempotency-Key header");
+    const result = await getService().acceptProposalsBulk({ businessId, runId, proposalIds: body.proposalIds, userId: request.auth.userId, idempotencyKey });
+    if (!result) throw new NotFoundError("Reconciliation run not found or access denied.");
+    return reply.status(result.replayed ? 200 : 201).send({ data: { result } });
   });
 
   app.post("/businesses/:businessId/reconciliation-runs/:runId/proposals/:proposalId/reject", { preHandler: [authenticate] }, async (request, reply) => {

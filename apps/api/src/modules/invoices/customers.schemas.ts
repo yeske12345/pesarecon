@@ -3,6 +3,10 @@ import { CUSTOMER_IMPORT_MAX_ROWS } from "./customer-import-validator.js";
 const uuid = z.string().uuid();
 export const customerParams = z.object({ businessId: uuid });
 export const customerRecordParams = z.object({ businessId: uuid, customerId: uuid });
+export const customerAliasRecordParams = z.object({ businessId: uuid, customerId: uuid, aliasId: uuid });
+export const addCustomerAliasBody = z.object({
+  alias: z.string().trim().min(1).max(100).refine((value) => !/[\u0000-\u001F\u007F]/.test(value), "Alias must not contain control characters."),
+}).strict();
 export const createCustomerBody = z.object({
   name: z.string().trim().min(1).max(255),
   phone: z.string().trim().max(50).nullable().optional(),

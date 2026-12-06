@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useBusinessContext } from "@/hooks/use-business-context";
-import { useCreateReconciliationRun, useAcceptReconciliationProposal, useReconciliationRun, useReconciliationRuns, useRejectReconciliationProposal } from "../hooks/use-reconciliation-runs";
+import { useCreateReconciliationRun, useAcceptReconciliationProposal, useBulkAcceptProposals, useReconciliationRun, useReconciliationRuns, useRejectReconciliationProposal } from "../hooks/use-reconciliation-runs";
+import { ReconciliationSettingsPanel } from "../components/ReconciliationSettingsPanel";
+import { ReconciliationSchedulesPanel } from "../components/ReconciliationSchedulesPanel";
 
 const MATCHING_RULES = [
   { step:"Rule 1",name:"Exact M-Pesa Receipt Code",policy:"A unique receipt code can identify one eligible invoice.",confidence:"High evidence" },
@@ -21,6 +23,13 @@ const MATCHING_RULES = [
 function reasons(explanation:Record<string,unknown>):string[]{const value=explanation.reasons;return Array.isArray(value)?value.filter((item):item is string=>typeof item==="string"):[];}
 function resultReason(reason:string):string{return reason==="The invoice retains an outstanding balance after automatically accepted match proposals."?"The invoice retains an outstanding balance because no suggested payment has been approved and allocated.":reason;}
 function pendingProposal(status:string){return status==="SUGGESTED"||status==="AUTOMATICALLY_ACCEPTED";}
+function bulkEligible(proposal:{status:string;matchRule:string;confidence:string;explanation:Record<string,unknown>}):boolean{
+  if(!pendingProposal(proposal.status))return false;
+  if(proposal.matchRule!=="EXACT_RECEIPT_CODE"&&proposal.matchRule!=="EXACT_REFERENCE")return false;
+  if(proposal.confidence!=="HIGH")return false;
+  const evidence=(proposal.explanation?.evidence??{}) as Record<string,unknown>;
+  return evidence.overpayment!==true;
+}
 
 export function ReconciliationPage(){
   const {selectedBusiness,selectedBusinessId,isLoading:isBusinessLoading,isUnavailable,retryBusinessDirectory}=useBusinessContext();
@@ -49,6 +58,12 @@ export function ReconciliationPage(){
   const detailQuery=useReconciliationRun(selectedBusinessId,selectedRunId);
   const acceptProposal=useAcceptReconciliationProposal(selectedBusinessId,selectedRunId);
   const rejectProposal=useRejectReconciliationProposal(selectedBusinessId,selectedRunId);
+  const bulkAccept=useBulkAcceptProposals(selectedBusinessId,selectedRunId);
+  const [selectedProposalIds,setSelectedProposalIds]=React.useState<string[]>([]);
+  const [bulkConfirming,setBulkConfirming]=React.useState(false);
+  const [bulkKey,setBulkKey]=React.useState(()=>crypto.randomUUID());
+  const [bulkSummary,setBulkSummary]=React.useState("");
+  const canManageBusiness=selectedBusiness.accessRole!=="VIEWER";
 
   React.useEffect(()=>{
     if(!selectedRunId&&runRows.length)setSelectedRunId(runRows[0]!.id);
@@ -77,6 +92,22 @@ export function ReconciliationPage(){
     const reason=rejectionReasons[proposalId]?.trim()??"";
     if(reason.length<3)return;
     rejectProposal.mutate({proposalId,reason},{onSuccess:()=>setRejectionReasons(current=>({...current,[proposalId]:""}))});
+  }
+  function toggleProposalSelection(proposalId:string,checked:boolean){
+    setBulkSummary("");setBulkConfirming(false);
+    setSelectedProposalIds(current=>checked?[...new Set([...current,proposalId])]:current.filter(id=>id!==proposalId));
+  }
+  function confirmBulkAccept(){
+    if(!selectedProposalIds.length)return;
+    bulkAccept.mutate({proposalIds:selectedProposalIds,idempotencyKey:bulkKey},{
+      onSuccess:(result)=>{
+        const summary=result.result;
+        setBulkSummary(`${summary.succeeded} accepted, ${summary.failed} not accepted${summary.replayed?" (replayed — no duplicate allocations)":""}.`);
+        setSelectedProposalIds([]);
+        setBulkConfirming(false);
+        setBulkKey(crypto.randomUUID());
+      },
+    });
   }
 
   return <div className="space-y-6">
@@ -107,6 +138,7 @@ export function ReconciliationPage(){
           <TabsTrigger value="details" className="flex-1 sm:flex-none">Run details</TabsTrigger>
           <TabsTrigger value="results" className="flex-1 sm:flex-none">Results</TabsTrigger>
           <TabsTrigger value="history" className="flex-1 sm:flex-none">Run history</TabsTrigger>
+          <TabsTrigger value="settings" className="flex-1 sm:flex-none">Settings &amp; schedules</TabsTrigger>
         </TabsList>
       </div>
     <TabsContent value="details">
@@ -115,8 +147,15 @@ export function ReconciliationPage(){
       <CardContent className="space-y-6 pt-4">
         {detailQuery.isPending?<LoadingState label="Loading run details..."/>:detailQuery.isError?<ErrorState onRetry={()=>void detailQuery.refetch()}/>:detailQuery.data?<>
           <div className="grid gap-3 sm:grid-cols-4"><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Transactions</p><p className="font-mono text-lg">{detailQuery.data.run.transactionCount}</p></div><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Invoices</p><p className="font-mono text-lg">{detailQuery.data.run.invoiceCount}</p></div><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Matched</p><p className="font-mono text-lg">{detailQuery.data.run.matchedCount}</p></div><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Suggested</p><p className="font-mono text-lg">{detailQuery.data.run.suggestedCount}</p></div></div>
-          <section className="space-y-3"><div><h3 className="text-sm font-semibold">Match proposals</h3><p className="text-xs text-muted-foreground">Suggested allocations require an explicit decision.</p></div>
-            {detailQuery.data.proposals.length===0?<EmptyState title="No match proposals" description="This run did not identify any eligible payment-to-invoice candidates."/>:<div className="space-y-3">{detailQuery.data.proposals.map(proposal=><div key={proposal.id} className="rounded-lg border border-border p-4 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2"><Badge variant="neutral">{proposal.status.replaceAll("_"," ")}</Badge><Badge variant="neutral">{proposal.confidence}</Badge><span className="text-xs text-muted-foreground">{proposal.matchRule.replaceAll("_"," ")}</span></div><span className="font-mono text-sm font-semibold">{formatMoneyMinorUnits(proposal.proposedAmountMinor)}</span></div><div className="grid gap-3 rounded-md bg-muted/30 p-3 text-xs sm:grid-cols-2">
+          <section className="space-y-3"><div><h3 className="text-sm font-semibold">Match proposals</h3><p className="text-xs text-muted-foreground">Suggested allocations require an explicit decision. Only high-confidence exact-reference proposals without an overpayment can be selected for bulk acceptance; every other proposal must be reviewed individually.</p></div>
+            {selectedProposalIds.length>0?<div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/30 p-3" role="region" aria-label="Bulk acceptance">
+              <span className="text-sm font-medium">{selectedProposalIds.length} selected</span>
+              {!bulkConfirming?<Button size="sm" onClick={()=>setBulkConfirming(true)} disabled={bulkAccept.isPending}>Accept selected...</Button>:<span className="flex flex-wrap items-center gap-2 text-sm"><span>Accept {selectedProposalIds.length} exact-reference allocation{selectedProposalIds.length===1?"":"s"} at their proposed amounts?</span><Button size="sm" onClick={confirmBulkAccept} disabled={bulkAccept.isPending}>{bulkAccept.isPending?"Accepting...":"Confirm and allocate"}</Button><Button size="sm" variant="ghost" onClick={()=>setBulkConfirming(false)}>Cancel</Button></span>}
+              <Button size="sm" variant="ghost" onClick={()=>{setSelectedProposalIds([]);setBulkConfirming(false);}}>Clear selection</Button>
+            </div>:null}
+            {bulkSummary?<p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{bulkSummary}</p>:null}
+            {bulkAccept.isError?<p role="alert" className="text-sm text-destructive">{bulkAccept.error.message}</p>:null}
+            {detailQuery.data.proposals.length===0?<EmptyState title="No match proposals" description="This run did not identify any eligible payment-to-invoice candidates."/>:<div className="space-y-3">{detailQuery.data.proposals.map(proposal=><div key={proposal.id} className="rounded-lg border border-border p-4 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap items-center gap-2">{bulkEligible(proposal)?<label className="flex items-center gap-1.5 text-xs font-medium"><input type="checkbox" aria-label={`Select proposal ${proposal.id} for bulk acceptance`} checked={selectedProposalIds.includes(proposal.id)} onChange={(event)=>toggleProposalSelection(proposal.id,event.target.checked)} className="h-4 w-4 accent-primary"/>Bulk accept</label>:null}<Badge variant="neutral">{proposal.status.replaceAll("_"," ")}</Badge><Badge variant="neutral">{proposal.confidence}</Badge><span className="text-xs text-muted-foreground">{proposal.matchRule.replaceAll("_"," ")}</span></div><span className="font-mono text-sm font-semibold">{formatMoneyMinorUnits(proposal.proposedAmountMinor)}</span></div><div className="grid gap-3 rounded-md bg-muted/30 p-3 text-xs sm:grid-cols-2">
                 <div className="space-y-1.5"><p className="font-semibold text-foreground">Payment received</p><p><span className="text-muted-foreground">M-Pesa receipt:</span> <span className="font-mono font-semibold">{proposal.transaction?.receiptCode??"Receipt unavailable"}</span></p><p><span className="text-muted-foreground">Payer:</span> {proposal.transaction?.payerName??"Name not provided"}</p><p><span className="text-muted-foreground">Payment reference:</span> <span className="font-mono">{proposal.transaction?.accountReference??"Not provided"}</span></p><p><span className="text-muted-foreground">Paid on:</span> {proposal.transaction?.transactionAt?new Date(proposal.transaction.transactionAt).toLocaleString("en-KE",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Nairobi"}):proposal.transaction?.transactionDate??"Date unavailable"}</p></div>
                 <div className="space-y-1.5"><p className="font-semibold text-foreground">Invoice to allocate against</p><p className="text-sm font-semibold">{proposal.invoice?.invoiceNumber??"Invoice details unavailable"}</p><p><span className="text-muted-foreground">Customer:</span> {proposal.invoice?.customerName??"Customer not linked"}</p><p><span className="text-muted-foreground">Invoice reference:</span> <span className="font-mono">{proposal.invoice?.paymentReference??"Not provided"}</span></p><p><span className="text-muted-foreground">Invoice total:</span> {proposal.invoice?.amountDueMinor?formatMoneyMinorUnits(proposal.invoice.amountDueMinor):"Unavailable"}</p><p><span className="text-muted-foreground">Outstanding before allocation:</span> <span className="font-semibold">{proposal.invoice?.projectedOutstandingMinor?formatMoneyMinorUnits(proposal.invoice.projectedOutstandingMinor):"Unavailable"}</span></p><p><span className="text-muted-foreground">Due date:</span> {proposal.invoice?.dueDate??"Not set"}</p></div>
               </div>{reasons(proposal.explanation).map((reason,index)=><p key={index} className="text-xs leading-relaxed text-muted-foreground">{reason}</p>)}
@@ -157,6 +196,13 @@ export function ReconciliationPage(){
       </CardContent>
     </Card>
 
+    </TabsContent>
+
+    <TabsContent value="settings" className="space-y-4">
+      {selectedBusinessId ? <>
+        <ReconciliationSettingsPanel businessId={selectedBusinessId} canManage={canManageBusiness} />
+        <ReconciliationSchedulesPanel businessId={selectedBusinessId} canManage={canManageBusiness} />
+      </> : <Card><CardContent className="pt-6"><EmptyState title="No client selected" description="Choose a client business to manage its matching settings and schedules." /></CardContent></Card>}
     </TabsContent>
 
     </Tabs>

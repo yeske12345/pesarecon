@@ -25,3 +25,13 @@ export function useResolveException(businessId:string,status:"RESOLVED"|"DISMISS
   const action=status==="RESOLVED"?"resolve":"dismiss";
   return useMutation({mutationFn:({exceptionId,note}:{exceptionId:string;note:string})=>apiRequest<{exception:ExceptionRecord}>(`/businesses/${businessId}/exceptions/${exceptionId}/${action}`,{method:"POST",body:JSON.stringify({note})}),onSuccess:()=>invalidate(client,businessId)});
 }
+
+export interface BulkExceptionOutcome { exceptionId:string;status:"SUCCEEDED"|"SKIPPED"|"FAILED";message:string; }
+export interface BulkExceptionResult { operationId:string;action:"ASSIGN"|"RESOLVE"|"DISMISS";outcomes:BulkExceptionOutcome[];succeeded:number;failed:number;replayed:boolean; }
+export function useBulkExceptions(businessId:string){
+  const client=useQueryClient();
+  return useMutation({
+    mutationFn:({action,exceptionIds,assignedTo,note,idempotencyKey}:{action:"ASSIGN"|"RESOLVE"|"DISMISS";exceptionIds:string[];assignedTo?:string;note?:string;idempotencyKey:string})=>apiRequest<{result:BulkExceptionResult}>(`/businesses/${businessId}/exceptions/bulk`,{method:"POST",headers:{"idempotency-key":idempotencyKey},body:JSON.stringify(assignedTo?{action,exceptionIds,assignedTo}:{action,exceptionIds,note})}),
+    onSuccess:()=>invalidate(client,businessId),
+  });
+}

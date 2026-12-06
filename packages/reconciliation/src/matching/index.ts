@@ -2,7 +2,8 @@ import { findCombinedEvidenceCandidates, findPreIssuePhoneAndAmountCandidates } 
 import { detectTransactionAnomalies, maximumWeightBipartiteMatching, scoreMatchCandidate } from "../algorithms/index.js";
 import { findMultiInvoicePaymentGroup, findSplitPaymentGroup } from "../allocation/index.js";
 import { assertValidInput, compareInvoices, compareTransactions, isDateInPeriod, isEligibleInvoice, isEligiblePayment, normalizeName, normalizePhone, normalizeReference, transactionDateOf } from "../rules/index.js";
-import type { MatchConfidence, MatchExplanation, MatchProposal, MatchProposalStatus, MatchRule, ReconciliationInput, ReconciliationInvoice, ReconciliationResult, ReconciliationTransaction, TransactionOutcome, UnmatchedTransaction } from "../types/index.js";
+import { resolveReconciliationSettings } from "../settings/index.js";
+import type { MatchConfidence, MatchExplanation, MatchProposal, MatchProposalStatus, MatchRule, ReconciliationInput, ReconciliationInvoice, ReconciliationResult, ReconciliationSettings, ReconciliationTransaction, TransactionOutcome, UnmatchedTransaction } from "../types/index.js";
 
 interface ExactCandidate { invoice: ReconciliationInvoice; rule: "EXACT_RECEIPT_CODE" | "EXACT_REFERENCE"; remainingMinor: bigint; }
 
@@ -66,16 +67,17 @@ function ambiguousExactProposal(transaction: ReconciliationTransaction, candidat
 
 function combinedProposal(transaction: ReconciliationTransaction, candidate: ReturnType<typeof findCombinedEvidenceCandidates>[number]): MatchProposal {
   const overpayment = transaction.availableMinor > candidate.invoice.outstandingMinor;
+  const aliasReason = candidate.aliasMatch && !candidate.nameMatch ? ["A business-scoped customer alias also points to this invoice. An alias is supporting evidence only; it never creates an exact match or an automatic allocation."] : [];
   return proposal({
     transaction, invoice: candidate.invoice, rule: "COMBINED_EVIDENCE", amountMinor: candidate.proposedAmountMinor,
-    confidence: overpayment ? "MEDIUM" : candidate.nameMatch ? "HIGH" : "MEDIUM", status: "SUGGESTED",
+    confidence: overpayment ? "MEDIUM" : candidate.nameMatch || candidate.aliasMatch ? "HIGH" : "MEDIUM", status: "SUGGESTED",
     reasons: overpayment
-      ? ["The payer and date evidence support this invoice, but the available payment exceeds its remaining balance. Review the excess before allocating."]
-      : ["The available amount, normalized payer phone and transaction date after invoice issue date agree. This is a candidate only and must be reviewed."],
+      ? ["The payer and date evidence support this invoice, but the available payment exceeds its remaining balance. Review the excess before allocating.", ...aliasReason]
+      : ["The available amount, normalized payer phone and transaction date after invoice issue date agree. This is a candidate only and must be reviewed.", ...aliasReason],
     evidence: {
       availableMinor: transaction.availableMinor.toString(), outstandingMinor: candidate.invoice.outstandingMinor.toString(), amountMatch: candidate.amountMatch, overpayment,
       payerPhone: normalizePhone(transaction.payerPhone), customerPhone: normalizePhone(candidate.invoice.customerPhone),
-      payerNameMatch: candidate.nameMatch, transactionDate: transactionDateOf(transaction), issueDate: candidate.invoice.issueDate,
+      payerNameMatch: candidate.nameMatch, customerAliasMatch: candidate.aliasMatch, transactionDate: transactionDateOf(transaction), issueDate: candidate.invoice.issueDate,
       dueDate: candidate.invoice.dueDate, afterDueDate: candidate.afterDueDate,
     },
   });
@@ -101,6 +103,8 @@ function exactCandidatesFor(transaction: ReconciliationTransaction, invoices: re
 
 export function reconcileTransactions(input: ReconciliationInput): ReconciliationResult {
   assertValidInput(input.businessId, input.transactions, input.invoices, input.period);
+  const settings: ReconciliationSettings = resolveReconciliationSettings(input.settings);
+  const featureOptions = { useAliases: settings.aliasEvidenceEnabled, enhanceReferences: settings.referenceNormalisationEnabled } as const;
   const invoices = [...input.invoices].sort(compareInvoices);
   const remaining = new Map(invoices.map((invoice) => [invoice.id, invoice.outstandingMinor]));
   const eligibleInvoiceCount = invoices.filter((invoice) => isEligibleInvoice(invoice)).length;
@@ -152,7 +156,7 @@ export function reconcileTransactions(input: ReconciliationInput): Reconciliatio
       continue;
     }
 
-    const combined = findCombinedEvidenceCandidates(transaction, invoices.filter((invoice) => invoice.currency === transaction.currency && (invoice.status === "OPEN" || invoice.status === "PARTIALLY_PAID")), remaining);
+    const combined = findCombinedEvidenceCandidates(transaction, invoices.filter((invoice) => invoice.currency === transaction.currency && (invoice.status === "OPEN" || invoice.status === "PARTIALLY_PAID")), remaining, featureOptions);
     if (combined.length > 0) {
       const created = combined.map((candidate) => combinedProposal(transaction, candidate));
       proposals.push(...created);
@@ -197,7 +201,7 @@ export function reconcileTransactions(input: ReconciliationInput): Reconciliatio
   // Grouped settlement pass: bounded subset-sum for several payments settling one invoice,
   // and one payment settling several invoices. Every leg must independently have identity
   // evidence; these remain grouped review suggestions, never automatic allocations.
-  const history = input.historicalPayerEvidence ?? [];
+  const history = settings.historicalPayerEvidenceEnabled ? input.historicalPayerEvidence ?? [] : [];
   const groupEligibleOutcomes = new Set(transactionOutcomes.filter(x => {
     if (x.outcome === "UNMATCHED" || x.outcome === "INSUFFICIENT_DATA") return true;
     if (x.outcome !== "AMBIGUOUS") return false;
@@ -208,6 +212,7 @@ export function reconcileTransactions(input: ReconciliationInput): Reconciliatio
   const groupedTransactionIds = new Set<string>();
   const groupedInvoiceIds = new Set<string>();
 
+  if (settings.groupedSettlementsEnabled) {
   for (const inv of invoices) {
     if (proposals.some(p => p.invoiceId === inv.id) || groupedInvoiceIds.has(inv.id)) continue;
     const group = findSplitPaymentGroup(groupTransactions.filter(tx => !groupedTransactionIds.has(tx.id)), inv, history);
@@ -215,7 +220,7 @@ export function reconcileTransactions(input: ReconciliationInput): Reconciliatio
     const groupId = `SPLIT:${inv.id}:${group.transactionIds.join(":")}`;
     for (const transactionId of group.transactionIds) {
       const tx = transactions.find(item => item.id === transactionId)!;
-      const candidate = scoreMatchCandidate(tx, inv, history)!;
+      const candidate = scoreMatchCandidate(tx, inv, history, featureOptions)!;
       const reasons = ["Several identity-supported payments add up exactly to this invoice's outstanding balance.", "Each payment is proposed as a separate allocation leg in the same review group.", "Approve the suggestions individually; no balances change until approval."];
       proposals.push(proposal({
         transaction: tx, invoice: inv, rule: "SPLIT_PAYMENT_GROUP", amountMinor: tx.availableMinor,
@@ -237,7 +242,7 @@ export function reconcileTransactions(input: ReconciliationInput): Reconciliatio
     const groupId = `MULTI:${tx.id}:${group.invoiceIds.join(":")}`;
     for (const invoiceId of group.invoiceIds) {
       const inv = availableInvoices.find(item => item.id === invoiceId)!;
-      const candidate = scoreMatchCandidate(tx, inv, history)!;
+      const candidate = scoreMatchCandidate(tx, inv, history, featureOptions)!;
       const reasons = ["This payment exactly covers the combined outstanding balances of several identity-supported invoices.", "Each invoice is a separate allocation leg in the same review group.", "Approve the suggestions individually; no balances change until approval."];
       proposals.push(proposal({
         transaction: tx, invoice: inv, rule: "MULTI_INVOICE_GROUP", amountMinor: inv.outstandingMinor,
@@ -250,9 +255,11 @@ export function reconcileTransactions(input: ReconciliationInput): Reconciliatio
     const index = transactionOutcomes.findIndex(x => x.transactionId === tx.id);
     if (index >= 0) transactionOutcomes[index] = outcome(tx.id, "SUGGESTED", "MULTI_INVOICE_GROUP", "The payment covers a grouped set of invoices; review each proposed allocation leg.", group.invoiceIds.length);
   }
+  }
 
   // Probabilistic pass: score remaining candidates, then solve the competing one-to-one
   // assignments globally instead of greedily matching each payment in isolation.
+  if (settings.probabilisticAssignmentEnabled) {
   const unresolvedIds = new Set(transactionOutcomes.filter(x => {
     if (x.outcome === "UNMATCHED" || x.outcome === "INSUFFICIENT_DATA") return true;
     if (x.outcome !== "AMBIGUOUS") return false;
@@ -273,8 +280,8 @@ export function reconcileTransactions(input: ReconciliationInput): Reconciliatio
       const alreadyReserved = reservedByInvoice.get(inv.id) ?? 0n;
       const availableOutstanding = inv.outstandingMinor - alreadyReserved;
       if (availableOutstanding <= 0n || inv.outstandingMinor <= 0n) continue;
-      const candidate = scoreMatchCandidate(tx, { ...inv, outstandingMinor: availableOutstanding }, history);
-      if (!candidate || candidate.score < 0.65) continue;
+      const candidate = scoreMatchCandidate(tx, { ...inv, outstandingMinor: availableOutstanding }, history, featureOptions);
+      if (!candidate || candidate.score < settings.minimumProbabilisticScore) continue;
       advancedEdges.push({ transactionId: tx.id, invoiceId: inv.id, weight: candidate.score, candidate });
     }
   }
@@ -309,6 +316,7 @@ export function reconcileTransactions(input: ReconciliationInput): Reconciliatio
     const index = transactionOutcomes.findIndex(x => x.transactionId === candidate.transaction.id);
     if (index >= 0) transactionOutcomes[index] = outcome(candidate.transaction.id, "SUGGESTED", "PROBABILISTIC_EVIDENCE", reasons[0]!, 1);
   }
+  }
 
   const unmatchedTransactions: UnmatchedTransaction[] = transactionOutcomes.flatMap((item) => item.outcome === "UNMATCHED" || item.outcome === "INSUFFICIENT_DATA"
     ? [{ transactionId: item.transactionId, outcome: item.outcome, reasonCode: item.reasonCode, reason: item.reason }]
@@ -324,6 +332,7 @@ export function reconcileTransactions(input: ReconciliationInput): Reconciliatio
 
   return {
     businessId: input.businessId,
+    settings,
     anomalies: detectTransactionAnomalies(transactions),
     proposals,
     transactionOutcomes,

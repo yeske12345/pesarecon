@@ -33,8 +33,14 @@ function escapePdf(value: unknown): string {
 }
 
 function rgb(hex: string): [number, number, number] {
-  const clean = hex.replace("#", "");
+  const clean = /^#[0-9A-Fa-f]{6}$/.test(hex) ? hex.replace("#", "") : "123D4A";
   return [0, 2, 4].map((offset) => Number.parseInt(clean.slice(offset, offset + 2), 16) / 255) as [number, number, number];
+}
+
+function mixWithWhite(hex: string, whiteRatio: number): string {
+  const [r, g, b] = rgb(hex);
+  const mix = (value: number) => Math.round((value * (1 - whiteRatio) + whiteRatio) * 255);
+  return `#${[mix(r), mix(g), mix(b)].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
 }
 
 function fillRect(x: number, y: number, width: number, height: number, color: string): string {
@@ -70,10 +76,13 @@ function columnWidths(dataset: ReportDataset): number[] {
 }
 
 function makePage(dataset: ReportDataset, pageRows: Array<Record<string, string | null>>, pageNumber: number, pageCount: number, preparedBy?: string): string {
+  const accent = dataset.branding?.accentColor ?? "#123D4A";
+  const practiceName = dataset.branding?.practiceName ?? "Ujumu";
+  const footerNote = dataset.branding?.footerNote;
   let stream = "";
-  stream += fillRect(0, PAGE_HEIGHT - 112, PAGE_WIDTH, 112, "#123D4A");
-  stream += fillRect(LEFT, PAGE_HEIGHT - 8, 72, 3, "#26B879");
-  stream += drawText(LEFT, 566, "UJUMU  /  FINANCIAL OPERATIONS", 8, "F2", "#C5E8D9");
+  stream += fillRect(0, PAGE_HEIGHT - 112, PAGE_WIDTH, 112, accent);
+  stream += fillRect(LEFT, PAGE_HEIGHT - 8, 72, 3, mixWithWhite(accent, 0.55));
+  stream += drawText(LEFT, 566, `${truncate(practiceName.toUpperCase(), 54)}  /  FINANCIAL REPORTING`, 8, "F2", mixWithWhite(accent, 0.78));
   stream += drawText(LEFT, 540, REPORT_TITLES[dataset.reportType], 18, "F2", "#FFFFFF");
   stream += drawText(LEFT, 518, dataset.businessName, 11, "F2", "#FFFFFF");
   const period = `Period: ${safeText(dataset.periodLabel)}`;
@@ -113,7 +122,7 @@ function makePage(dataset: ReportDataset, pageRows: Array<Record<string, string 
   }
 
   stream += strokeLine(LEFT, 42, PAGE_WIDTH - RIGHT, 42, "#DCE5E8");
-  stream += drawText(LEFT, 27, "CONFIDENTIAL  |  Contains business financial information", 7, "F1", "#667A82");
+  stream += drawText(LEFT, 27, footerNote ? `CONFIDENTIAL  |  ${truncate(footerNote, 120)}` : "CONFIDENTIAL  |  Contains business financial information", 7, "F1", "#667A82");
   stream += drawText(PAGE_WIDTH - RIGHT - 100, 27, `Page ${pageNumber} of ${pageCount}`, 7, "F2", "#52666F");
   return stream;
 }

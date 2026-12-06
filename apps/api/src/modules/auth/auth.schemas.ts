@@ -19,6 +19,7 @@ export const registerBodySchema = z.object({
     .trim()
     .min(2, "Full name must be at least 2 characters.")
     .max(255, "Full name must be 255 characters or fewer."),
+  invitationToken: z.string().trim().min(32).max(256).optional(),
 });
 
 export const loginBodySchema = z.object({

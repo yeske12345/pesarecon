@@ -1,0 +1,3 @@
+ALTER TABLE "api_keys" ADD CONSTRAINT "api_keys_workspace_id_id_unique" UNIQUE("workspace_id","id");--> statement-breakpoint
+ALTER TABLE "api_key_businesses" ADD CONSTRAINT "api_key_businesses_key_workspace_fk" FOREIGN KEY ("workspace_id","api_key_id") REFERENCES "public"."api_keys"("workspace_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "integration_oauth_states" ADD CONSTRAINT "integration_oauth_states_business_workspace_fk" FOREIGN KEY ("workspace_id","business_id") REFERENCES "public"."businesses"("workspace_id","id") ON DELETE cascade ON UPDATE no action;

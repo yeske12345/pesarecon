@@ -20,6 +20,13 @@ describe("environment configuration", () => {
     expect(loadEnv({ TRUST_PROXY: "false" }).TRUST_PROXY).toBe(false);
     expect(loadEnv({ TRUST_PROXY: "true" }).TRUST_PROXY).toBe(true);
     expect(loadEnv({ TRUST_PROXY: "0" }).TRUST_PROXY).toBe(false);
+    expect(loadEnv({ TRUST_PROXY: "127.0.0.1,10.0.0.0/8" }).TRUST_PROXY).toBe("127.0.0.1,10.0.0.0/8");
+    expect(() => loadEnv({ TRUST_PROXY: "attacker.example" })).toThrow(EnvironmentValidationError);
+  });
+
+  it("rejects blanket proxy trust in production", () => {
+    expect(() => loadEnv({ NODE_ENV: "production", DATABASE_URL: "postgresql://user:pass@localhost:5432/db", TRUST_PROXY: "true" })).toThrow(EnvironmentValidationError);
+    expect(loadEnv({ NODE_ENV: "production", DATABASE_URL: "postgresql://user:pass@localhost:5432/db", TRUST_PROXY: "127.0.0.1,10.0.0.0/8" }).TRUST_PROXY).toBe("127.0.0.1,10.0.0.0/8");
   });
 
   it("requires DATABASE_URL in production", () => {

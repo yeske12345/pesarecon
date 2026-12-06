@@ -1,0 +1,2 @@
+ALTER TABLE "document_requests" ADD COLUMN "overdue_notified_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "integration_connections" ADD COLUMN "provider_metadata" jsonb DEFAULT '{}'::jsonb NOT NULL;

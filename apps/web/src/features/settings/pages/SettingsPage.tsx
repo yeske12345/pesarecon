@@ -9,7 +9,11 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/features/auth/auth-context";
 import { useBusinessContext } from "@/hooks/use-business-context";
 import { apiRequest } from "@/lib/api-client";
+import { ReportBrandingPanel } from "@/features/reports/components/ReportBrandingPanel";
 import { WorkspaceTeamPanel } from "../components/WorkspaceTeamPanel";
+import { NotificationSettingsPanel } from "../components/NotificationSettingsPanel";
+import { IntegrationsSettingsPanel } from "@/features/integrations/components/IntegrationsSettingsPanel";
+import { ApiAccessSettingsPanel } from "@/features/integrations/components/ApiAccessSettingsPanel";
 
 export function SettingsPage() {
   const { user } = useAuth();
@@ -62,6 +66,14 @@ export function SettingsPage() {
           </form>
         </CardContent>
       </Card>
+
+      <ReportBrandingPanel />
+
+      <NotificationSettingsPanel />
+
+      <IntegrationsSettingsPanel />
+
+      <ApiAccessSettingsPanel />
 
       <WorkspaceTeamPanel />
     </div>

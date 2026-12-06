@@ -497,16 +497,16 @@ Do not silently change product scope or financial behaviour during implementatio
 | Product specification | B0–B10 beta plan defined; controlled-beta boundaries recorded |
 | Architecture | Implemented locally; security review outstanding |
 | Database design | PostgreSQL schema and migrations implemented; checks pass |
-| Test plan | 236 passing automated tests, 18-check synthetic financial API acceptance and 19-check production browser smoke; full browser form-submission journey remains |
-| QA tracker | Active; B0–B9 passed, B10 release gates in progress |
+| Test plan | 472 PostgreSQL-backed tests, 21 browser smoke checks, 18 API financial checks and 19 desktop + 19 mobile browser financial checks; see `docs/QA/MASTER_QA_PLAN.md` |
+| QA tracker | Automated local QA passed; controlled-beta release gates remain blocked |
 | Repository | `beta-build` local worktree; uncommitted changes preserved |
 | Application implementation | B0–B9 complete; B10 controlled-beta hardening remains |
-| Automated tests | 236 pass, zero skipped; PostgreSQL integration verified |
+| Automated tests | 472 pass, zero skipped; PostgreSQL integration verified |
 | Deployment | Not started; no external client data approved |
 
-**Current milestone:** B0–B9 are complete; B10 security and controlled-beta release hardening is in progress. The local beta includes multi-business workspaces, imports, reconciliation, financial allocations/reversals, imported-reversal linking, exception review and CSV/XLSX reporting. Latest PostgreSQL-backed verification: 236 tests passed, zero skipped. The app is not deployed or approved for real client data. See `BETA_PROGRESS.md`, `BETA_AUDIT.md` and `BETA_BUILD_PLAN.md`.
+**Current milestone:** Automated local QA is green on 2026-12-06: 472 tests passed with no skips, browser smoke 21/21, API financial acceptance 18/18, desktop and mobile financial journeys 19/19 each, typecheck/build/schema/diff checks and production dependency audit passed. Three defects were fixed and covered by regression tests. Local backup/restore rehearsals are recorded. The app remains undeployed and is not approved for real client data.
 
-**Next action:** Complete the remaining B10 browser financial journey, independent security review, production-like HTTPS/session checks, remote CI and pilot privacy/operator sign-off. The older M0-M8 headings in this tracker predate the current B0-B10 beta plan; `BETA_PROGRESS.md` is the milestone source of truth.
+**Remaining release gates:** independent security review; production HTTPS/session/CSRF verification; production host, secrets, persistent private storage, monitoring and incident contact; remote CI on a release branch; pilot privacy/data-handling approval and named operator sign-off. Feature gaps and third-party dependencies remain listed in `docs/QA/MASTER_QA_PLAN.md`; a green test suite does not make unbuilt features available. The older M0-M8 headings predate the current B0-B10 beta plan; `BETA_PROGRESS.md` remains the milestone source of truth.
 
 ---
 
@@ -674,15 +674,15 @@ A milestone must not be marked PASSED merely because Copilot reports that implem
 - [x] Fix workspace creation timestamp normalization and add a PostgreSQL integration assertion.
 - [x] Production-build browser test logs in, navigates the accountant screens, opens manual allocation and imported-reversal linking dialogs, accepts one exact-reference proposal into a real allocation, and opens the invoice allocation-reversal form.
 - [x] Local synthetic API acceptance journey: 18 checks covering imports, reconciliation, two partial payments, split allocation, over-allocation rejection, overpayment retention/resolution, imported reversal linking, append-only allocation reversal, final balances and tenant isolation.
-- [ ] Full browser-level financial journey that submits the partial/split allocation, overpayment and reversal forms end to end. API-level financial acceptance for these cases passes separately.
+- [x] Full browser-level financial journey on desktop and mobile: submits partial/split allocations, caps overpayment, links imported reversal, reverses allocation with an audit reason and resolves exceptions; final database balances and history are asserted (19/19 checks on each viewport).
 - [ ] Independent security review and session expiry/revocation/browser CSRF verification on production-like HTTPS.
 - [ ] Production host, TLS, secrets, persistent private storage, monitoring and incident contact configured.
 - [ ] Remote CI passes on the release branch.
 - [ ] Pilot privacy/data-handling approval and named operator sign-off.
 
-**Latest full local verification:** 236 tests passed, zero skipped (API 144, web 53, database 8, shared 16, reconciliation 15). Workspace typechecks, production builds, Drizzle check, script syntax checks and `git diff --check` passed.
+**Latest full local verification (2026-12-06):** 472 tests passed, zero failed, zero skipped (API 300, web 99, database 8, shared 16, reconciliation 49). Browser smoke 21/21; API financial acceptance 18/18; desktop financial browser acceptance 19/19; mobile financial browser acceptance 19/19. Typecheck, production build, Drizzle schema check, `git diff --check` and `pnpm audit --prod` passed. Detailed evidence: `docs/QA/MASTER_QA_PLAN.md`.
 
-**B10 status:** IN PROGRESS. No external client data or public production release until every release gate is signed off.
+**B10 local QA status:** PASSED for the documented synthetic local scope. **Controlled-beta release status:** BLOCKED pending independent security review, production HTTPS/secrets/storage/monitoring, remote CI on the release branch, and pilot privacy/operator sign-off. No external client data or public production release is approved.
 
 
 ## Final hardening verification (2026-11-28)
@@ -693,4 +693,4 @@ A milestone must not be marked PASSED merely because Copilot reports that implem
 - [x] Global Fetch Metadata and same-origin guard on state-changing API methods with a cross-origin rejection regression test.
 - [x] Local synthetic financial acceptance journey: **18/18**.
 - [x] Final production-preview Chrome smoke: **19/19** checks passed, 0 failed.
-- [ ] Remaining release gates are production/third-party gates: complete browser form-submission financial journey, independent security review, production HTTPS/secrets/storage/monitoring, remote CI on the release branch and pilot privacy/operator sign-off.
+- [ ] Remaining release gates are external/production gates: independent security review, production HTTPS/session/CSRF verification, production secrets and persistent private storage, monitoring/incident contact, remote CI on a release branch, and pilot privacy/operator sign-off.

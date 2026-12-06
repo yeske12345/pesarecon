@@ -14,6 +14,9 @@ import {
   useMonthEndCloses, useUpdateMonthEndClose, useUploadAccountantFile, useReviewAccountantEvidence,
 } from "../hooks/use-accountant-operations";
 import type { AccountantImportSource, CloseBusiness, CloseStatus } from "../api/accountant-operations.api";
+import { CloseWorkflowPanel } from "../components/CloseWorkflowPanel";
+import { useCloseWorkload, useWorkspaceCloseAssignees } from "../hooks/use-close-workflow";
+import type { CloseTaskStatus } from "../api/close-workflow.api";
 
 const SOURCE_OPTIONS:Array<{value:AccountantImportSource;label:string}>=[
   {value:"BANK_STATEMENT",label:"Bank statement"},
@@ -21,7 +24,7 @@ const SOURCE_OPTIONS:Array<{value:AccountantImportSource;label:string}>=[
   {value:"ETIMS_PURCHASES",label:"eTIMS purchase report"},
 ];
 const CLOSE_LABELS:Record<CloseStatus,string>={
-  NOT_STARTED:"Not started",IN_REVIEW:"In review",READY_FOR_FILING:"Ready for filing",CLOSED:"Closed",
+  NOT_STARTED:"Not started",IN_REVIEW:"In review",READY_FOR_FILING:"Submitted for review",CHANGES_REQUESTED:"Changes requested",APPROVED:"Approved",CLOSED:"Locked",
 };
 const FINDING_LABELS:Record<string,string>={
   MATCHED_BY_REFERENCE:"Reference and amount agree",
@@ -45,7 +48,7 @@ function sourceName(value:AccountantImportSource):string {
   return SOURCE_OPTIONS.find(option=>option.value===value)?.label??value;
 }
 function StatusBadge({status}:{status:string}) {
-  const variant=status==="COMPLETED"||status==="CLOSED"||status==="READY_FOR_FILING"?"success":status==="UPLOADED"||status==="IN_REVIEW"?"warning":"neutral";
+  const variant=status==="COMPLETED"||status==="CLOSED"||status==="APPROVED"?"success":status==="UPLOADED"||status==="IN_REVIEW"||status==="READY_FOR_FILING"||status==="CHANGES_REQUESTED"?"warning":"neutral";
   return <Badge variant={variant}>{status==="UPLOADED"?"Awaiting confirmation":status==="COMPLETED"?"Imported":CLOSE_LABELS[status as CloseStatus]??status.replaceAll("_"," ")}</Badge>;
 }
 function UploadPanel({businessId,onUploaded,canManage}:{businessId:string;onUploaded:(id:string)=>void;canManage:boolean}) {
@@ -205,45 +208,51 @@ function BankAndEtimsTab({businessId,canManage}:{businessId:string;canManage:boo
     </div>
   </div>;
 }
-function CloseActions({business,period,workspaceId,onDone,canManage}:{business:CloseBusiness;period:string;workspaceId:string;onDone:()=>void;canManage:boolean}) {
-  const update=useUpdateMonthEndClose();
-  const [notes,setNotes]=React.useState(business.notes??"");
-  const next:CloseStatus=business.status==="NOT_STARTED"?"IN_REVIEW":business.status==="IN_REVIEW"?"READY_FOR_FILING":business.status==="READY_FOR_FILING"?"CLOSED":"IN_REVIEW";
-  const allowed=next!=="READY_FOR_FILING"&&next!=="CLOSED"||business.readiness.ready;
-  const save=async()=>{
-    try{await update.mutateAsync({businessId:business.businessId,workspaceId,period,status:next,notes});onDone();}
-    catch{/* mutation error is rendered below */}
-  };
-  return <div className="mt-3 flex flex-col gap-2 border-t border-border/70 pt-3">
-    <Label htmlFor={"notes-"+business.businessId} className="text-[10px]">Review notes (optional)</Label>
-    <Input id={"notes-"+business.businessId} value={notes} maxLength={4000} onChange={event=>setNotes(event.target.value)} placeholder="What remains or what was reviewed?" className="h-8 text-xs"/>
-    <Button size="sm" variant="outline" disabled={!canManage||update.isPending||!allowed} onClick={()=>void save()}>{update.isPending?"Saving...":next==="IN_REVIEW"?"Start review":next==="READY_FOR_FILING"?"Mark ready for filing":next==="CLOSED"?"Close period":"Reopen for review"}</Button>
-    {!business.readiness.ready&&<p className="text-[10px] text-muted-foreground">Ready and closed actions unlock after the blockers below are resolved.</p>}
-    {update.isError&&<p role="alert" className="text-xs text-destructive">{update.error.message}</p>}
-  </div>;
-}
-function MonthEndTab({workspaceId,canManage}:{workspaceId:string;canManage:boolean}) {
+function MonthEndTab({workspaceId}:{workspaceId:string}) {
   const [period,setPeriod]=React.useState(new Date().toISOString().slice(0,7));
+  const [assigneeFilter,setAssigneeFilter]=React.useState("");
+  const [taskStatusFilter,setTaskStatusFilter]=React.useState<"ALL"|CloseTaskStatus>("ALL");
   const query=useMonthEndCloses(workspaceId,period);
+  const assigneesQuery=useWorkspaceCloseAssignees(workspaceId);
+  const workload=useCloseWorkload(workspaceId,period,{
+    ...(assigneeFilter?{assigneeId:assigneeFilter}:{}),
+    ...(taskStatusFilter!=="ALL"?{status:taskStatusFilter}:{}),
+  });
   if(!workspaceId)return <div className="rounded-xl border border-dashed border-border p-6 text-sm text-muted-foreground">Choose an active accounting practice workspace to view month-end status.</div>;
   return <div className="space-y-4">
-    <Card><CardContent className="flex flex-wrap items-end justify-between gap-4 pt-5"><div><p className="text-sm font-semibold">Practice month-end</p><p className="mt-1 text-xs text-muted-foreground">One view of the close process across all client businesses in this workspace.</p></div><div className="grid gap-1"><Label htmlFor="close-period" className="text-[10px]">Accounting period</Label><Input id="close-period" type="month" value={period} onChange={event=>setPeriod(event.target.value)} className="h-9 w-44"/></div></CardContent></Card>
+    <Card><CardContent className="flex flex-wrap items-end justify-between gap-4 pt-5"><div><p className="text-sm font-semibold">Practice month-end</p><p className="mt-1 text-xs text-muted-foreground">One view of every client close, its assigned work and reviewer progress.</p></div><div className="grid gap-1"><Label htmlFor="close-period" className="text-[10px]">Accounting period</Label><Input id="close-period" type="month" value={period} onChange={event=>setPeriod(event.target.value)} className="h-9 w-44"/></div></CardContent></Card>
     {query.isPending?<LoadingState label="Calculating readiness across client businesses..."/>:query.isError?<ErrorState title="Could not load month-end closes" description={query.error.message} onRetry={()=>void query.refetch()}/>:!query.data?.businesses.length?
       <div className="rounded-xl border border-dashed border-border p-8 text-center"><Building2 className="mx-auto mb-2 h-6 w-6 text-muted-foreground"/><p className="text-sm font-semibold">No client businesses in this workspace</p><p className="mt-1 text-xs text-muted-foreground">Add a client business before preparing a practice-wide close.</p></div>:
       <>
         <div className="grid gap-3 sm:grid-cols-3">
-          {[["Client businesses",query.data.businesses.length],["Ready for filing",query.data.readyCount],["Closed",query.data.closedCount]].map(([label,value])=><div key={label} className="rounded-xl border border-border bg-card p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p></div>)}
+          {[["Client businesses",query.data.businesses.length],["Ready for filing",query.data.readyCount],["Locked",query.data.closedCount]].map(([label,value])=><div key={label} className="rounded-xl border border-border bg-card p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p></div>)}
         </div>
+        <Card>
+          <CardHeader className="pb-3"><CardTitle className="text-sm">Practice workload matrix</CardTitle><CardDescription>Filter clients by assigned staff or task status. Counts are aggregated by the API for clients you can access.</CardDescription></CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid gap-1"><Label className="text-[10px]">Assigned staff</Label><select aria-label="Filter by assigned staff" className="h-9 rounded-md border border-input bg-card px-3 text-xs" value={assigneeFilter} onChange={event=>setAssigneeFilter(event.target.value)}><option value="">All staff</option>{(assigneesQuery.data??[]).map(person=><option key={person.id} value={person.id}>{person.fullName}</option>)}</select></div>
+              <div className="grid gap-1"><Label className="text-[10px]">Task status</Label><select aria-label="Filter by task status" className="h-9 rounded-md border border-input bg-card px-3 text-xs" value={taskStatusFilter} onChange={event=>setTaskStatusFilter(event.target.value as "ALL"|CloseTaskStatus)}><option value="ALL">All statuses</option><option value="TODO">To do</option><option value="IN_PROGRESS">In progress</option><option value="BLOCKED">Blocked</option><option value="COMPLETED">Completed</option></select></div>
+            </div>
+            {workload.isPending?<LoadingState label="Loading client workload..."/>:workload.isError?<p role="alert" className="text-xs text-destructive">{workload.error.message}</p>:!workload.data?.length?<p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">No clients match these workload filters.</p>:
+              <div className="overflow-x-auto rounded-lg border border-border">
+                <table className="w-full min-w-[720px] text-left text-xs">
+                  <thead className="bg-muted/40 text-[10px] uppercase tracking-wide text-muted-foreground"><tr><th className="px-3 py-2.5">Client</th><th className="px-3 py-2.5">Close status</th><th className="px-3 py-2.5 text-right">Tasks</th><th className="px-3 py-2.5 text-right">Complete</th><th className="px-3 py-2.5 text-right">Overdue</th><th className="px-3 py-2.5 text-right">Blocked</th><th className="px-3 py-2.5 text-right">Unassigned</th><th className="px-3 py-2.5">Next due</th></tr></thead>
+                  <tbody>{workload.data.map(row=><tr key={row.businessId} className="border-t border-border/70"><td className="px-3 py-2.5 font-medium">{row.businessName}</td><td className="px-3 py-2.5"><StatusBadge status={row.status}/></td><td className="px-3 py-2.5 text-right tabular-nums">{row.taskCount}</td><td className="px-3 py-2.5 text-right tabular-nums">{row.completedCount}</td><td className={"px-3 py-2.5 text-right tabular-nums "+(row.overdueCount?"font-semibold text-amber-700 dark:text-amber-300":"")}>{row.overdueCount}</td><td className="px-3 py-2.5 text-right tabular-nums">{row.blockedCount}</td><td className="px-3 py-2.5 text-right tabular-nums">{row.unassignedCount}</td><td className="px-3 py-2.5">{row.nextDueDate??"Not set"}</td></tr>)}</tbody>
+                </table>
+              </div>}
+          </CardContent>
+        </Card>
         <div className="grid gap-3 lg:grid-cols-2">
-          {query.data.businesses.map(business=><Card key={business.businessId} className="overflow-hidden"><CardHeader className="pb-3"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Building2 className="h-4 w-4 text-muted-foreground"/><CardTitle>{business.businessName}</CardTitle></div><StatusBadge status={business.status}/></div><CardDescription>{business.readiness.ready?"All readiness checks currently pass.":"Resolve the blockers before marking this period ready."}</CardDescription></CardHeader><CardContent>
+          {query.data.businesses.map(business=><Card key={business.businessId} className="overflow-hidden"><CardHeader className="pb-3"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Building2 className="h-4 w-4 text-muted-foreground"/><CardTitle>{business.businessName}</CardTitle></div><StatusBadge status={business.status}/></div><CardDescription>{business.readiness.ready?"Financial readiness checks currently pass.":"Resolve the financial blockers before submission."}</CardDescription></CardHeader><CardContent>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[["M-Pesa txns",business.counts.mpesaTransactions],["Bank files",business.counts.bankStatements],["eTIMS sales",business.counts.etimsSalesReports],["eTIMS purchases",business.counts.etimsPurchaseReports],["Open exceptions",business.counts.openExceptions],["Bank entries to review",business.counts.unmatchedBankEntries],["eTIMS review items",business.counts.etimsReviewFindings],["Balance mismatches",business.counts.bankBalanceMismatches],["Rejected source rows",business.counts.rejectedImportRows]].map(([label,value])=><div key={label} className="rounded-lg bg-muted/35 p-2"><p className="text-[10px] leading-tight text-muted-foreground">{label}</p><p className="mt-1 text-sm font-semibold tabular-nums">{value}</p></div>)}
             </div>
             <div className="mt-3 rounded-lg border border-border p-3">
-              <p className="mb-2 flex items-center gap-2 text-xs font-semibold">{business.readiness.ready?<CheckCircle2 className="h-4 w-4 text-emerald-600"/>:<AlertCircle className="h-4 w-4 text-amber-600"/>}{business.readiness.ready?"Readiness checks passed":business.readiness.blockers.length+" blocker(s) remain"}</p>
-              {business.readiness.blockers.length?<ul className="space-y-1 text-[11px] text-muted-foreground">{business.readiness.blockers.map(item=><li key={item.code} className="flex gap-2"><span>•</span><span>{item.label}{item.count? " ("+item.count+")":""}</span></li>)}</ul>:<p className="text-[11px] text-emerald-700 dark:text-emerald-300">Required imports and review checks are complete for this period.</p>}
+              <p className="mb-2 flex items-center gap-2 text-xs font-semibold">{business.readiness.ready?<CheckCircle2 className="h-4 w-4 text-emerald-600"/>:<AlertCircle className="h-4 w-4 text-amber-600"/>}{business.readiness.ready?"Financial readiness checks passed":business.readiness.blockers.length+" financial blocker(s) remain"}</p>
+              {business.readiness.blockers.length?<ul className="space-y-1 text-[11px] text-muted-foreground">{business.readiness.blockers.map(item=><li key={item.code} className="flex gap-2"><span>•</span><span>{item.label}{item.count? " ("+item.count+")":""}</span></li>)}</ul>:<p className="text-[11px] text-emerald-700 dark:text-emerald-300">Required financial evidence and review checks currently pass.</p>}
             </div>
-            <CloseActions business={business} period={period} workspaceId={workspaceId} canManage={canManage} onDone={()=>void query.refetch()}/>
+            <CloseWorkflowPanel businessId={business.businessId} period={period} workspaceId={workspaceId} businessTimezone={business.timezone} status={business.status} canManage={business.canManage} canReview={business.canReview} canLock={business.canLock} readiness={business.readiness}/>
           </CardContent></Card>)}
         </div>
       </>}
@@ -270,7 +279,7 @@ export function AccountantOperationsPage() {
         <TabsTrigger value="guide" className="col-span-2 gap-1.5 py-2 sm:col-span-1"><CircleDot className="h-3.5 w-3.5"/>How it works</TabsTrigger>
       </TabsList>
       <TabsContent value="imports"><BankAndEtimsTab businessId={selectedBusinessId} canManage={canManage}/></TabsContent>
-      <TabsContent value="close"><MonthEndTab workspaceId={selectedWorkspaceId} canManage={canManage}/></TabsContent>
+      <TabsContent value="close"><MonthEndTab workspaceId={selectedWorkspaceId}/></TabsContent>
       <TabsContent value="guide"><Card><CardHeader><CardTitle>Accounting workflow guide</CardTitle><CardDescription>Ujumu is a reconciliation and review workspace. It does not replace a bank's official statement or KRA's eTIMS records.</CardDescription></CardHeader><CardContent className="grid gap-4 md:grid-cols-3">
         <div className="space-y-2"><h3 className="text-sm font-semibold">Bank statements</h3><p className="text-xs leading-relaxed text-muted-foreground">Upload a bank CSV/XLSX, check debit and credit direction, narration, references and running balance. M-Pesa settlement sweeps are treated separately so the original collection is not counted twice.</p><a href="/sample-bank-statement.csv" download className="inline-flex items-center gap-1 text-xs font-semibold text-primary underline"><ArrowDownToLine className="h-3.5 w-3.5"/>Synthetic bank sample</a></div>
         <div className="space-y-2"><h3 className="text-sm font-semibold">eTIMS sales and purchases</h3><p className="text-xs leading-relaxed text-muted-foreground">Upload the sales and purchase reports exported from eTIMS. Ujumu compares reference, amount and date evidence. A credit note changes the tax-document picture, not the cash ledger by itself.</p><div className="flex flex-col items-start gap-1"><a href="/sample-etims-sales.csv" download className="text-xs font-semibold text-primary underline">Synthetic sales sample</a><a href="/sample-etims-purchases.csv" download className="text-xs font-semibold text-primary underline">Synthetic purchases sample</a></div></div>

@@ -57,6 +57,108 @@ export type TransactionDirection = (typeof TRANSACTION_DIRECTIONS)[number];
 export const INVOICE_STATUSES = ["OPEN", "PARTIALLY_PAID", "PAID", "VOID"] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 
+/** Manual customer payment promises. A promise is a note to the collector, never a payment. */
+/** Band 4 client evidence collection. */
+export const DOCUMENT_CATEGORIES = [
+  "MPESA_STATEMENT",
+  "BANK_STATEMENT",
+  "SALES_INVOICE",
+  "PURCHASE_INVOICE",
+  "RECEIPT",
+  "TAX_RECORD",
+  "OTHER",
+] as const;
+export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
+
+export const DOCUMENT_REQUEST_STATUSES = ["ACTIVE", "REVOKED", "EXPIRED"] as const;
+export type DocumentRequestStatus = (typeof DOCUMENT_REQUEST_STATUSES)[number];
+
+export const DOCUMENT_ALLOWED_CONTENT_TYPES = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "text/csv",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-excel",
+] as const;
+export type DocumentAllowedContentType = (typeof DOCUMENT_ALLOWED_CONTENT_TYPES)[number];
+
+/** Band 4 notifications. Only real Ujumu events are listed. */
+export const NOTIFICATION_EVENT_TYPES = [
+  "RECONCILIATION_COMPLETED",
+  "EXCEPTION_CREATED",
+  "EXCEPTION_ASSIGNED",
+  "DOCUMENT_REQUEST_CREATED",
+  "DOCUMENT_REQUEST_OVERDUE",
+] as const;
+export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];
+
+export const NOTIFICATION_CHANNELS = ["EMAIL", "WHATSAPP"] as const;
+export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
+
+export const NOTIFICATION_DELIVERY_STATUSES = [
+  "QUEUED",
+  "ACCEPTED",
+  "SENT",
+  "DELIVERED",
+  "READ",
+  "FAILED",
+  "SKIPPED",
+] as const;
+export type NotificationDeliveryStatus = (typeof NOTIFICATION_DELIVERY_STATUSES)[number];
+
+/** Band 4 public API and webhooks. */
+export const PUBLIC_API_SCOPES = [
+  "businesses:read",
+  "customers:read",
+  "invoices:read",
+  "transactions:read",
+  "expenses:read",
+  "reports:read",
+] as const;
+export type PublicApiScope = (typeof PUBLIC_API_SCOPES)[number];
+
+export const API_KEY_STATUSES = ["ACTIVE", "REVOKED"] as const;
+export type ApiKeyStatus = (typeof API_KEY_STATUSES)[number];
+
+export const WEBHOOK_EVENT_TYPES = [
+  "reconciliation.completed",
+  "exception.created",
+  "exception.assigned",
+  "document_request.created",
+  "document_request.overdue",
+] as const;
+export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
+
+export const WEBHOOK_DELIVERY_STATUSES = [
+  "PENDING",
+  "DELIVERING",
+  "DELIVERED",
+  "FAILED",
+] as const;
+export type WebhookDeliveryStatus = (typeof WEBHOOK_DELIVERY_STATUSES)[number];
+
+/** Band 4 accounting connections. */
+export const ACCOUNTING_PROVIDERS = [
+  "QUICKBOOKS_ONLINE",
+  "XERO",
+  "SAGE_ACCOUNTING",
+  "ZOHO_BOOKS",
+] as const;
+export type AccountingProvider = (typeof ACCOUNTING_PROVIDERS)[number];
+
+export const INTEGRATION_CONNECTION_STATUSES = [
+  "CONNECTED",
+  "DISCONNECTED",
+  "ERROR",
+] as const;
+export type IntegrationConnectionStatus = (typeof INTEGRATION_CONNECTION_STATUSES)[number];
+
+export const PAYMENT_PROMISE_STATUSES = ["OPEN", "KEPT", "BROKEN", "CANCELLED"] as const;
+export type PaymentPromiseStatus = (typeof PAYMENT_PROMISE_STATUSES)[number];
+export const PAYMENT_PROMISE_TERMINAL_STATUSES = ["KEPT", "BROKEN", "CANCELLED"] as const;
+
 export const ALLOCATION_TYPES = ["AUTOMATIC", "MANUAL"] as const;
 export type AllocationType = (typeof ALLOCATION_TYPES)[number];
 
@@ -132,3 +234,36 @@ export type TransactionReconciliationStatus =
  * as a short non-empty string until a closed vocabulary is approved.
  */
 export type ExceptionPriority = string;
+
+/** Recurring reconciliation cadence. Monthly schedules are limited to days 1-28. */
+export const RECONCILIATION_SCHEDULE_CADENCES = ["DAILY", "WEEKLY", "MONTHLY"] as const;
+export type ReconciliationScheduleCadence = (typeof RECONCILIATION_SCHEDULE_CADENCES)[number];
+
+export const RECONCILIATION_SCHEDULE_RUN_TRIGGERS = ["SCHEDULED", "MANUAL"] as const;
+export type ReconciliationScheduleRunTrigger = (typeof RECONCILIATION_SCHEDULE_RUN_TRIGGERS)[number];
+
+export const RECONCILIATION_SCHEDULE_RUN_STATUSES = ["RUNNING", "COMPLETED", "FAILED", "SKIPPED"] as const;
+export type ReconciliationScheduleRunStatus = (typeof RECONCILIATION_SCHEDULE_RUN_STATUSES)[number];
+
+export const BULK_OPERATION_STATUSES = ["PENDING", "COMPLETED", "FAILED"] as const;
+export type BulkOperationStatus = (typeof BULK_OPERATION_STATUSES)[number];
+
+export const BULK_OPERATION_TYPES = ["BULK_EXCEPTIONS", "BULK_RECONCILIATION"] as const;
+export type BulkOperationType = (typeof BULK_OPERATION_TYPES)[number];
+
+/**
+ * Expense lifecycle. PLANNED is an expected bill and never counts as actual
+ * spending. RECORDED and PAID count as actual spend; PAID is settled and is not
+ * an expected cash outflow. VOID is excluded from every calculation.
+ */
+export const EXPENSE_STATUSES = ["PLANNED", "RECORDED", "PAID", "VOID"] as const;
+export type ExpenseStatus = (typeof EXPENSE_STATUSES)[number];
+
+/** Recurring expense cadence. Occurrence dates are advanced by calendar rules. */
+export const RECURRING_EXPENSE_CADENCES = [
+  "WEEKLY",
+  "MONTHLY",
+  "QUARTERLY",
+  "ANNUAL",
+] as const;
+export type RecurringExpenseCadence = (typeof RECURRING_EXPENSE_CADENCES)[number];

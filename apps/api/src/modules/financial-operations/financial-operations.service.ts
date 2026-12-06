@@ -9,5 +9,6 @@ export function createFinancialOperationsService(repository: FinancialOperations
     rejectProposal: (input) => repository.rejectProposal(input),
     reverseAllocation: (input) => repository.reverseAllocation(input),
     linkTransactionReversal: (input) => repository.linkTransactionReversal(input),
+    acceptProposalsBulk: (input) => repository.acceptProposalsBulk(input),
   };
 }

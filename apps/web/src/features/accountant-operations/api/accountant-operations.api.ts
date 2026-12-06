@@ -1,7 +1,7 @@
 import { apiRequest } from "@/lib/api-client";
 
 export type AccountantImportSource = "BANK_STATEMENT" | "ETIMS_SALES" | "ETIMS_PURCHASES";
-export type CloseStatus = "NOT_STARTED" | "IN_REVIEW" | "READY_FOR_FILING" | "CLOSED";
+export type CloseStatus = "NOT_STARTED" | "IN_REVIEW" | "READY_FOR_FILING" | "CHANGES_REQUESTED" | "APPROVED" | "CLOSED";
 export interface AccountantBatch {
   id:string; businessId:string; workspaceId:string; sourceType:AccountantImportSource; originalFilename:string;
   fileSizeBytes:number; status:string; totalRows:number; acceptedRows:number; rejectedRows:number; duplicateRows:number;
@@ -48,7 +48,8 @@ export interface EvidenceReviewInput {
   matchedMpesaTransactionIds?:string[]; note:string;
 }
 export interface CloseBusiness {
-  businessId:string; businessName:string; status:CloseStatus; notes:string|null; signedOffAt:string|null;
+  businessId:string; businessName:string; timezone:string; status:CloseStatus; notes:string|null; signedOffAt:string|null;
+  canManage:boolean; canReview:boolean; canLock:boolean;
   readiness:{ready:boolean;blockers:Array<{code:string;label:string;count?:number}>};
   counts:{
     mpesaTransactions:number;bankStatements:number;etimsSalesReports:number;etimsPurchaseReports:number;

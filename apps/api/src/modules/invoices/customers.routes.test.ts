@@ -56,6 +56,12 @@ function setup() {
       customers.push(...created);
       return { inserted: created.length, customers: created, duplicates: classification.duplicates };
     },
+    async listAliases() { return []; },
+    async addAlias(input) {
+      if (input.userId === "viewer" || input.userId === "outsider") return null;
+      return { id: randomUUID(), businessId: input.businessId, customerId: input.customerId, alias: input.alias, normalizedAlias: input.alias.toUpperCase(), createdBy: input.userId, createdAt: new Date("2026-11-28T10:00:00Z") };
+    },
+    async removeAlias() { return true; },
   };
   const authService: AuthService = {
     async register() { throw new Error("Not used"); }, async login() { throw new Error("Not used"); },

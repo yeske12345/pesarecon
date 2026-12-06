@@ -51,3 +51,62 @@ export function useRejectReconciliationProposal(businessId:string,runId:string){
   const client=useQueryClient();
   return useMutation({mutationFn:({proposalId,reason}:{proposalId:string;reason:string})=>apiRequest<{proposalId:string;status:"REJECTED"}>(`/businesses/${businessId}/reconciliation-runs/${runId}/proposals/${proposalId}/reject`,{method:"POST",body:JSON.stringify({reason})}),onSuccess:async()=>invalidateBusiness(client,businessId,runId)});
 }
+
+export interface BulkProposalOutcome { proposalId:string;status:"SUCCEEDED"|"SKIPPED"|"FAILED";message:string;allocation?:{id:string;amountMinor:string}; }
+export interface BulkAcceptResult { operationId:string;outcomes:BulkProposalOutcome[];succeeded:number;failed:number;replayed:boolean; }
+export function useBulkAcceptProposals(businessId:string,runId:string){
+  const client=useQueryClient();
+  return useMutation({mutationFn:({proposalIds,idempotencyKey}:{proposalIds:string[];idempotencyKey:string})=>apiRequest<{result:BulkAcceptResult}>(`/businesses/${businessId}/reconciliation-runs/${runId}/proposals/bulk-accept`,{method:"POST",headers:{"idempotency-key":idempotencyKey},body:JSON.stringify({proposalIds})}),onSuccess:async()=>invalidateBusiness(client,businessId,runId)});
+}
+
+export interface ReconciliationSettingsView {
+  businessId:string;aliasEvidenceEnabled:boolean;referenceNormalisationEnabled:boolean;historicalPayerEvidenceEnabled:boolean;
+  groupedSettlementsEnabled:boolean;probabilisticAssignmentEnabled:boolean;minimumProbabilisticScore:number;isDefault:boolean;updatedAt:string|null;
+}
+export function useReconciliationSettings(businessId:string){
+  return useQuery({queryKey:["reconciliation-settings",businessId],queryFn:()=>apiRequest<{settings:ReconciliationSettingsView}>(`/businesses/${businessId}/reconciliation-settings`),enabled:Boolean(businessId),retry:false});
+}
+export function useUpdateReconciliationSettings(businessId:string){
+  const client=useQueryClient();
+  return useMutation({mutationFn:(input:Omit<ReconciliationSettingsView,"businessId"|"isDefault"|"updatedAt">)=>apiRequest<{settings:ReconciliationSettingsView}>(`/businesses/${businessId}/reconciliation-settings`,{method:"PUT",body:JSON.stringify(input)}),onSuccess:async()=>{await client.invalidateQueries({queryKey:["reconciliation-settings",businessId]});}});
+}
+
+export type ScheduleCadence = "DAILY"|"WEEKLY"|"MONTHLY";
+export interface ReconciliationSchedule {
+  id:string;businessId:string;name:string;cadence:ScheduleCadence;timeOfDay:string;dayOfWeek:number|null;dayOfMonth:number|null;
+  isActive:boolean;nextRunAt:string;lastRunAt:string|null;createdAt:string;updatedAt:string;timezone:string;lastRunStatus:string|null;
+}
+export interface ReconciliationScheduleRun {
+  id:string;scheduleId:string;businessId:string;scheduledFor:string;trigger:"SCHEDULED"|"MANUAL";status:"RUNNING"|"COMPLETED"|"FAILED"|"SKIPPED";
+  reconciliationRunId:string|null;startedAt:string;completedAt:string|null;errorMessage:string|null;createdAt:string;
+}
+export interface ScheduleTimingInput { cadence:ScheduleCadence;timeOfDay:string;dayOfWeek:number|null;dayOfMonth:number|null; }
+export function useReconciliationSchedules(businessId:string){
+  return useQuery({queryKey:["reconciliation-schedules",businessId],queryFn:()=>apiRequest<{schedules:ReconciliationSchedule[];automaticExecutionEnabled:boolean}>(`/businesses/${businessId}/reconciliation-schedules`),enabled:Boolean(businessId),retry:false});
+}
+export function useScheduleRuns(businessId:string,scheduleId:string,enabled:boolean){
+  return useQuery({queryKey:["reconciliation-schedule-runs",businessId,scheduleId],queryFn:()=>apiRequest<{runs:ReconciliationScheduleRun[]}>(`/businesses/${businessId}/reconciliation-schedules/${scheduleId}/runs`),enabled:Boolean(businessId&&scheduleId&&enabled),retry:false});
+}
+function invalidateSchedules(client:ReturnType<typeof useQueryClient>,businessId:string){
+  return Promise.all([
+    client.invalidateQueries({queryKey:["reconciliation-schedules",businessId]}),
+    client.invalidateQueries({queryKey:["reconciliation-schedule-runs",businessId]}),
+    client.invalidateQueries({queryKey:["reconciliation-runs",businessId]}),
+  ]);
+}
+export function useCreateReconciliationSchedule(businessId:string){
+  const client=useQueryClient();
+  return useMutation({mutationFn:(input:{name:string;isActive?:boolean}&ScheduleTimingInput)=>apiRequest<{schedule:ReconciliationSchedule}>(`/businesses/${businessId}/reconciliation-schedules`,{method:"POST",body:JSON.stringify(input)}),onSuccess:async()=>invalidateSchedules(client,businessId)});
+}
+export function useUpdateReconciliationSchedule(businessId:string){
+  const client=useQueryClient();
+  return useMutation({mutationFn:({scheduleId,changes}:{scheduleId:string;changes:Partial<{name:string;isActive:boolean}&ScheduleTimingInput>})=>apiRequest<{schedule:ReconciliationSchedule}>(`/businesses/${businessId}/reconciliation-schedules/${scheduleId}`,{method:"PATCH",body:JSON.stringify(changes)}),onSuccess:async()=>invalidateSchedules(client,businessId)});
+}
+export function useArchiveReconciliationSchedule(businessId:string){
+  const client=useQueryClient();
+  return useMutation({mutationFn:(scheduleId:string)=>apiRequest<{archived:boolean}>(`/businesses/${businessId}/reconciliation-schedules/${scheduleId}/archive`,{method:"POST"}),onSuccess:async()=>invalidateSchedules(client,businessId)});
+}
+export function useRunScheduleNow(businessId:string){
+  const client=useQueryClient();
+  return useMutation({mutationFn:(scheduleId:string)=>apiRequest<{run:ReconciliationScheduleRun}>(`/businesses/${businessId}/reconciliation-schedules/${scheduleId}/run-now`,{method:"POST"}),onSuccess:async()=>invalidateSchedules(client,businessId)});
+}

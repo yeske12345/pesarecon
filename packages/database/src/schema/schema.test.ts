@@ -10,6 +10,7 @@ import {
   invoices,
   matchProposals,
   paymentAccounts,
+  paymentPromises,
   transactions,
   users,
 } from "./index.js";
@@ -27,10 +28,11 @@ describe("database schema organisation", () => {
     expect(getTableName(allocationReversals)).toBe("allocation_reversals");
     expect(getTableName(matchProposals)).toBe("match_proposals");
     expect(getTableName(auditEvents)).toBe("audit_events");
+    expect(getTableName(paymentPromises)).toBe("payment_promises");
   });
 
   it("stores financial amounts as required bigint minor units", () => {
-    for (const table of [transactions, invoices, allocations, allocationReversals, matchProposals]) {
+    for (const table of [transactions, invoices, allocations, allocationReversals, matchProposals, paymentPromises]) {
       const columns = getTableColumns(table);
       const amountColumn = Object.values(columns).find((column) =>
         column.name.endsWith("_minor")

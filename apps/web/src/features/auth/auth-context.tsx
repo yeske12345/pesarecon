@@ -17,6 +17,7 @@ interface Credentials {
 
 interface Registration extends Credentials {
   fullName: string;
+  invitationToken?: string;
 }
 
 interface AuthContextValue {

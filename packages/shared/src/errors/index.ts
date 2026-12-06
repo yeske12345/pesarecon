@@ -64,6 +64,13 @@ export class PayloadTooLargeError extends AppError {
   }
 }
 
+export class RateLimitedError extends AppError {
+  constructor(message = "Too many requests. Try again later.") {
+    super(message, { code: ERROR_CODES.RATE_LIMITED, statusCode: 429 });
+    this.name = "RateLimitedError";
+  }
+}
+
 export class NotFoundError extends AppError {
   constructor(message = "The requested resource was not found.", details?: unknown) {
     super(message, { code: ERROR_CODES.NOT_FOUND, statusCode: 404, details });

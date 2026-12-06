@@ -1,9 +1,10 @@
 import type { DatabaseClient } from "@ujumu/database";
 import { ValidationError } from "@ujumu/shared";
-import type { ReportColumn, ReportDataset, ReportFilters, ReportType, ReportsRepository } from "./reports.service.js";
+import { DEFAULT_REPORT_ACCENT_COLOR } from "./reports.branding.js";
+import type { ReportBranding, ReportColumn, ReportDataset, ReportFilters, ReportType, ReportsRepository } from "./reports.service.js";
 
 type Row = Record<string, unknown>;
-type BusinessInfo = { name: string; currency: string; timezone: string };
+type BusinessInfo = { name: string; currency: string; timezone: string; branding: ReportBranding };
 const MAX_EXPORT_ROWS = 50_000;
 const LIMIT = MAX_EXPORT_ROWS + 1;
 
@@ -73,13 +74,27 @@ export function createPostgresReportsRepository(database: DatabaseClient): Repor
 
   async function businessInfo(businessId: string, userId: string): Promise<BusinessInfo | null> {
     const rows = await sql.unsafe<Row[]>(
-      `SELECT b.name,b.currency,b.timezone FROM businesses b
+      `SELECT b.name,b.currency,b.timezone,w.name AS workspace_name,rb.practice_name,rb.accent_color,rb.footer_note
+       FROM businesses b
+       INNER JOIN workspaces w ON w.id=b.workspace_id
        INNER JOIN workspace_memberships wm ON wm.workspace_id=b.workspace_id AND wm.user_id=$1
        LEFT JOIN business_memberships bm ON bm.business_id=b.id AND bm.user_id=$1
+       LEFT JOIN workspace_report_branding rb ON rb.workspace_id=b.workspace_id
        WHERE b.id=$2 AND (wm.role IN ('OWNER','ADMIN') OR bm.user_id IS NOT NULL) LIMIT 1`,
       [userId, businessId],
     );
-    return rows[0] ? { name: text(rows[0].name), currency: text(rows[0].currency).trim() || "KES", timezone: text(rows[0].timezone) || "Africa/Nairobi" } : null;
+    if (!rows[0]) return null;
+    const row = rows[0];
+    return {
+      name: text(row.name),
+      currency: text(row.currency).trim() || "KES",
+      timezone: text(row.timezone) || "Africa/Nairobi",
+      branding: {
+        practiceName: text(row.practice_name) || text(row.workspace_name) || "Ujumu",
+        accentColor: text(row.accent_color) || DEFAULT_REPORT_ACCENT_COLOR,
+        footerNote: row.footer_note === null || row.footer_note === undefined ? null : text(row.footer_note),
+      },
+    };
   }
 
   return {
@@ -235,6 +250,7 @@ export function createPostgresReportsRepository(database: DatabaseClient): Repor
         periodLabel: periodLabel(filters),
         columns,
         rows: rows as Array<Record<string, string | null>>,
+        branding: business.branding,
       };
     },
   };

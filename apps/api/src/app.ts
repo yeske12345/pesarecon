@@ -12,12 +12,23 @@ import type { CustomersService } from "./modules/invoices/customers.service.js";
 import type { CustomerImportsService } from "./modules/invoices/customer-imports.service.js";
 import type { InvoicesService } from "./modules/invoices/invoices.service.js";
 import type { InvoiceImportsService } from "./modules/invoices/invoice-imports.service.js";
+import type { ReceivablesService } from "./modules/receivables/receivables.service.js";
 import type { ReconciliationService } from "./modules/reconciliation/reconciliation.service.js";
 import type { FinancialOperationsService } from "./modules/financial-operations/financial-operations.service.js";
 import type { ExceptionsService } from "./modules/exceptions/exceptions.service.js";
 import type { LedgerService } from "./modules/ledger/ledger.service.js";
 import type { ReportsService } from "./modules/reports/reports.service.js";
+import type { ReportBrandingService } from "./modules/reports/reports.branding.js";
+import type { PracticeReportsService } from "./modules/reports/reports.practice.js";
+import type { ReconciliationSettingsService } from "./modules/reconciliation/reconciliation.settings.service.js";
+import type { ReconciliationSchedulesRepository } from "./modules/reconciliation/reconciliation.schedules.js";
+import type { BulkExceptionsRepository } from "./modules/exceptions/exceptions.bulk.js";
 import type { AccountantOperationsService } from "./modules/accountant-operations/accountant-operations.service.js";
+import type { ExpensesService } from "./modules/expenses/expenses.service.js";
+import type { DocumentRequestsService } from "./modules/document-requests/document-requests.service.js";
+import type { ExportProfilesService } from "./modules/export-profiles/export-profiles.service.js";
+import type { NotificationsService } from "./modules/notifications/notifications.service.js";
+import type { CloseWorkflowRepository } from "./modules/close-workflow/close-workflow.repository.js";
 import { API_PREFIX } from "./config/app-info.js";
 import type { Env } from "./config/env.js";
 import { createLoggerOptions } from "./config/logger.js";
@@ -26,6 +37,7 @@ import { enforceSameOrigin } from "./modules/auth/auth.security.js";
 import { registerDatabase } from "./plugins/database.js";
 import { registerErrorHandler } from "./plugins/error-handler.js";
 import v1Routes from "./routes/v1/index.js";
+import { publicApiRoutes } from "./modules/api-access/api-access.routes.js";
 
 export interface BuildAppOptions {
   env: Env;
@@ -41,12 +53,23 @@ export interface BuildAppOptions {
   customerImportsService?: CustomerImportsService;
   invoicesService?: InvoicesService;
   invoiceImportsService?: InvoiceImportsService;
+  receivablesService?: ReceivablesService;
   reconciliationService?: ReconciliationService;
   financialOperationsService?: FinancialOperationsService;
   exceptionsService?: ExceptionsService;
   ledgerService?: LedgerService;
   reportsService?: ReportsService;
+  brandingService?: ReportBrandingService;
+  practiceService?: PracticeReportsService;
+  reconciliationSettingsService?: ReconciliationSettingsService;
+  schedulesRepository?: ReconciliationSchedulesRepository;
+  bulkExceptionsService?: BulkExceptionsRepository;
   accountantOperationsService?: AccountantOperationsService;
+  expensesService?: ExpensesService;
+  documentRequestsService?: DocumentRequestsService;
+  exportProfilesService?: ExportProfilesService;
+  notificationsService?: NotificationsService;
+  closeWorkflowRepository?: CloseWorkflowRepository;
   /** Pass false in tests to keep output quiet. */
   logger?: FastifyServerOptions["logger"];
 }
@@ -83,13 +106,28 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     customerImportsService: options.customerImportsService,
     invoicesService: options.invoicesService,
     invoiceImportsService: options.invoiceImportsService,
+    receivablesService: options.receivablesService,
     reconciliationService: options.reconciliationService,
     financialOperationsService: options.financialOperationsService,
     exceptionsService: options.exceptionsService,
     ledgerService: options.ledgerService,
     reportsService: options.reportsService,
+    brandingService: options.brandingService,
+    practiceService: options.practiceService,
+    reconciliationSettingsService: options.reconciliationSettingsService,
+    schedulesRepository: options.schedulesRepository,
+    bulkExceptionsService: options.bulkExceptionsService,
     accountantOperationsService: options.accountantOperationsService,
+    expensesService: options.expensesService,
+    documentRequestsService: options.documentRequestsService,
+    exportProfilesService: options.exportProfilesService,
+    notificationsService: options.notificationsService,
+    closeWorkflowRepository: options.closeWorkflowRepository,
   });
+
+  // Public API uses Bearer API keys only and is deliberately outside the
+  // cookie-authenticated /api/v1 route tree.
+  await app.register(publicApiRoutes, { prefix: "/public/v1" });
 
   return app;
 }

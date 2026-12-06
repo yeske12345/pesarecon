@@ -1,5 +1,5 @@
 import * as React from "react";
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useSearchParams } from "react-router-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useAuth } from "@/features/auth/auth-context";
 import { AuthLoadingScreen } from "@/features/auth/components/AuthLoadingScreen";
@@ -20,7 +20,11 @@ const ReportsPage = React.lazy(() => import("@/features/reports/pages/ReportsPag
 const AccountantOperationsPage = React.lazy(() => import("@/features/accountant-operations/pages/AccountantOperationsPage").then((module) => ({ default: module.AccountantOperationsPage })));
 const SettingsPage = React.lazy(() => import("@/features/settings/pages/SettingsPage").then((module) => ({ default: module.SettingsPage })));
 const PricingPage = React.lazy(() => import("@/features/pricing/pages/PricingPage").then((module) => ({ default: module.PricingPage })));
+const PracticePage = React.lazy(() => import("@/features/practice/pages/PracticePage").then((module) => ({ default: module.PracticePage })));
 const TransactionsPage = React.lazy(() => import("@/features/transactions/pages/TransactionsPage").then((module) => ({ default: module.TransactionsPage })));
+const ExpensesPage = React.lazy(() => import("@/features/expenses/pages/ExpensesPage").then((module) => ({ default: module.ExpensesPage })));
+const DocumentsPage = React.lazy(() => import("@/features/document-requests/pages/DocumentsPage").then((module) => ({ default: module.DocumentsPage })));
+const DocumentPortalPage = React.lazy(() => import("@/features/document-requests/pages/DocumentPortalPage").then((module) => ({ default: module.DocumentPortalPage })));
 
 function PageLoadingFallback() {
   return (
@@ -37,10 +41,22 @@ function RequireAuth() {
   return user ? <Outlet /> : <Navigate to="/login" replace />;
 }
 
+function safeReturnTo(value: string | null): string {
+  if (!value?.startsWith("/") || value.startsWith("//")) return "/workspace/setup";
+  try {
+    const pathname = new URL(value, "https://ujumu.invalid").pathname;
+    return pathname === "/login" || pathname === "/register" ? "/workspace/setup" : value;
+  } catch {
+    return "/workspace/setup";
+  }
+}
+
 function PublicOnly() {
   const { user, isLoading } = useAuth();
+  const [searchParams] = useSearchParams();
+  const returnTo = safeReturnTo(searchParams.get("returnTo"));
   if (isLoading) return <AuthLoadingScreen label="Checking your session" />;
-  return user ? <Navigate to="/workspace/setup" replace /> : <Outlet />;
+  return user ? <Navigate to={returnTo} replace /> : <Outlet />;
 }
 
 export function AppRouter() {
@@ -53,6 +69,7 @@ export function AppRouter() {
             <Route path="/register" element={<RegisterPage />} />
           </Route>
           <Route path="/workspace/add" element={<WorkspaceAddPage />} />
+          <Route path="/portal/:token" element={<DocumentPortalPage />} />
           <Route element={<RequireAuth />}>
             <Route path="/workspace/setup" element={<WorkspaceSetupPage />} />
             <Route element={<AppLayout><Outlet /></AppLayout>}>
@@ -64,10 +81,13 @@ export function AppRouter() {
               <Route path="/accountant-operations" element={<AccountantOperationsPage />} />
               <Route path="/customers" element={<CustomersPage />} />
               <Route path="/invoices" element={<InvoicesPage />} />
+              <Route path="/expenses" element={<ExpensesPage />} />
+              <Route path="/documents" element={<DocumentsPage />} />
               <Route path="/reconciliation" element={<ReconciliationPage />} />
               <Route path="/exceptions" element={<ExceptionsPage />} />
               <Route path="/insights" element={<InsightsPage />} />
               <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/practice" element={<PracticePage />} />
               <Route path="/pricing" element={<PricingPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>

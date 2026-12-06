@@ -38,6 +38,10 @@ function createInMemoryAuthStore(now: () => Date = () => new Date()): InMemoryAu
       return users.find((u) => u.email.toLowerCase() === normalized) ?? null;
     },
 
+    async hasValidWorkspaceInvitation(email, token) {
+      return email.trim().toLowerCase() === "invited@ujumu.test" && token === "valid-invitation-token-12345678901234567890";
+    },
+
     async findUserById(userId) {
       return users.find((u) => u.id === userId) ?? null;
     },
@@ -193,6 +197,36 @@ describe("auth routes and authenticate preHandler", () => {
     }
   });
 
+  it("requires a valid email-bound invitation before production registration", async () => {
+    const prodEnv = loadEnv({
+      NODE_ENV: "production",
+      DATABASE_URL: "postgresql://ujumu:ujumu@localhost:5432/ujumu",
+      LOG_LEVEL: "silent",
+    });
+    const { app, store } = await createAuthTestApp({ env: prodEnv });
+    try {
+      const basePayload = {
+        email: "invited@ujumu.test",
+        password: "StrongPassword!123",
+        fullName: "Invited Accountant",
+      };
+      const withoutInvitation = await app.inject({ method: "POST", url: "/api/v1/auth/register", payload: basePayload });
+      expect(withoutInvitation.statusCode).toBe(403);
+      expect(store.users).toHaveLength(0);
+
+      const wrongEmail = await app.inject({ method: "POST", url: "/api/v1/auth/register", payload: { ...basePayload, email: "other@ujumu.test", invitationToken: "valid-invitation-token-12345678901234567890" } });
+      expect(wrongEmail.statusCode).toBe(403);
+      expect(store.users).toHaveLength(0);
+
+      const validInvitation = await app.inject({ method: "POST", url: "/api/v1/auth/register", payload: { ...basePayload, invitationToken: "valid-invitation-token-12345678901234567890" } });
+      expect(validInvitation.statusCode).toBe(201);
+      expect(validInvitation.headers["set-cookie"]).toContain("; Secure");
+      expect(store.users).toHaveLength(1);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("rejects cross-origin authentication requests", async () => {
     const { app } = await createAuthTestApp();
     try {
@@ -225,6 +259,7 @@ describe("auth routes and authenticate preHandler", () => {
         lastResponse = await app.inject({
           method: "POST",
           url: "/api/v1/auth/register",
+          headers: { "x-forwarded-for": `198.51.100.${attempt + 1}` },
           payload: {
             email: "rate-limit@ujumu.test",
             password: "StrongPassword!123",
@@ -538,9 +573,10 @@ describe("auth routes and authenticate preHandler", () => {
         method: "POST",
         url: "/api/v1/auth/register",
         payload: {
-          email: "prod@ujumu.test",
+          email: "invited@ujumu.test",
           password: "ValidPassword!99",
           fullName: "Prod Cookie",
+          invitationToken: "valid-invitation-token-12345678901234567890",
         },
       });
       expect(reg.statusCode).toBe(201);

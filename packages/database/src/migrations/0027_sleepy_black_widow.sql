@@ -1,0 +1,3 @@
+ALTER TABLE "document_requests" ADD COLUMN "overdue_notification_lease_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "document_requests" ADD COLUMN "overdue_notification_attempts" smallint DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "document_requests" ADD CONSTRAINT "document_requests_overdue_attempts_check" CHECK ("document_requests"."overdue_notification_attempts" >= 0 AND "document_requests"."overdue_notification_attempts" <= 20);

@@ -17,8 +17,8 @@ export interface AccountantImportPreview {
   rows:Array<{id:string;rowNumber:number;rawData:Record<string,unknown>;normalizedData:Record<string,unknown>|null;status:string;issues:Array<{code:string;message:string}>}>;
 }
 export interface BusinessCloseSummary {
-  businessId:string; businessName:string; status:"NOT_STARTED"|"IN_REVIEW"|"READY_FOR_FILING"|"CLOSED";
-  notes:string|null; readiness:CloseReadiness; signedOffAt:string|null;
+  businessId:string; businessName:string; timezone:string; status:"NOT_STARTED"|"IN_REVIEW"|"READY_FOR_FILING"|"CHANGES_REQUESTED"|"APPROVED"|"CLOSED";
+  notes:string|null; readiness:CloseReadiness; signedOffAt:string|null; canManage:boolean; canReview:boolean; canLock:boolean;
   counts:{mpesaTransactions:number;bankStatements:number;etimsSalesReports:number;etimsPurchaseReports:number;bankEntries:number;unmatchedBankEntries:number;etimsRecords:number;etimsReviewFindings:number;openExceptions:number;bankBalanceMismatches:number;rejectedImportRows:number};
 }
 export interface EvidenceReviewInput {
@@ -45,7 +45,7 @@ export interface AccountantOperationsRepository {
     mpesaReceipts:Array<{id:string;transactionDate:string;receiptCode:string|null;amountMinor:string}>;
   }|null>;
   listWorkspaceCloses(workspaceId:string,period:string,userId:string):Promise<BusinessCloseSummary[]|null>;
-  saveClose(input:{businessId:string;period:string;userId:string;status:"NOT_STARTED"|"IN_REVIEW"|"READY_FOR_FILING"|"CLOSED";notes:string|null}):Promise<boolean>;
+  saveClose(input:{businessId:string;period:string;userId:string;status:"NOT_STARTED"|"IN_REVIEW"|"READY_FOR_FILING"|"CHANGES_REQUESTED"|"APPROVED"|"CLOSED";notes:string|null}):Promise<boolean>;
 }
 const returningFields = 'id,business_id AS "businessId",workspace_id AS "workspaceId",source_type AS "sourceType",original_filename AS "originalFilename",file_size_bytes AS "fileSizeBytes",status,total_rows AS "totalRows",accepted_rows AS "acceptedRows",rejected_rows AS "rejectedRows",duplicate_rows AS "duplicateRows",period_start AS "periodStart",period_end AS "periodEnd",source_headers AS "sourceHeaders",source_metadata AS "sourceMetadata",created_at AS "createdAt",completed_at AS "completedAt"';
 const fields = 'ib.id,ib.business_id AS "businessId",ib.workspace_id AS "workspaceId",ib.source_type AS "sourceType",ib.original_filename AS "originalFilename",ib.file_size_bytes AS "fileSizeBytes",ib.status,ib.total_rows AS "totalRows",ib.accepted_rows AS "acceptedRows",ib.rejected_rows AS "rejectedRows",ib.duplicate_rows AS "duplicateRows",ib.period_start AS "periodStart",ib.period_end AS "periodEnd",ib.source_headers AS "sourceHeaders",ib.source_metadata AS "sourceMetadata",ib.created_at AS "createdAt",ib.completed_at AS "completedAt"';
@@ -61,12 +61,13 @@ function normalize(row:Record<string,unknown>):AccountantBatchRecord {
 }
 const view = "EXISTS(SELECT 1 FROM workspace_memberships wm WHERE wm.workspace_id=b.workspace_id AND wm.user_id=$2) OR EXISTS(SELECT 1 FROM business_memberships bm WHERE bm.business_id=b.id AND bm.user_id=$2)";
 const manage = "EXISTS(SELECT 1 FROM workspace_memberships wm WHERE wm.workspace_id=b.workspace_id AND wm.user_id=$2 AND wm.role IN ('OWNER','ADMIN')) OR EXISTS(SELECT 1 FROM business_memberships bm WHERE bm.business_id=b.id AND bm.user_id=$2 AND bm.role IN ('BUSINESS_ADMIN','ACCOUNTANT'))";
+const batchView = view.replaceAll("$2", "$3");
+const batchManage = manage.replaceAll("$2", "$3");
 function blockers(c:{mpesaTransactions:number;bankStatements:number;etimsSalesReports:number;etimsPurchaseReports:number;unmatchedBankEntries:number;etimsReviewFindings:number;openExceptions:number;bankBalanceMismatches:number;rejectedImportRows:number}):CloseReadiness {
   const items:CloseReadiness["blockers"]=[];
-  if(!c.mpesaTransactions)items.push({code:"MPESA_NOT_REVIEWED",label:"No M-Pesa activity/import was found for this period."});
-  if(!c.bankStatements)items.push({code:"BANK_STATEMENT_MISSING",label:"Bank statement has not been imported."});
-  if(!c.etimsSalesReports)items.push({code:"ETIMS_SALES_MISSING",label:"eTIMS sales report has not been imported."});
-  if(!c.etimsPurchaseReports)items.push({code:"ETIMS_PURCHASES_MISSING",label:"eTIMS purchase report has not been imported."});
+  // Missing source files are governed by required tasks from the client's
+  // selected close template, not universal requirements. This keeps non-VAT,
+  // payroll-only and no-bank clients closable without fabricating evidence.
   if(c.openExceptions)items.push({code:"OPEN_EXCEPTIONS",label:"Open reconciliation exceptions remain.",count:c.openExceptions});
   if(c.unmatchedBankEntries)items.push({code:"UNMATCHED_BANK_ENTRIES",label:"Bank entries still need review.",count:c.unmatchedBankEntries});
   if(c.etimsReviewFindings)items.push({code:"ETIMS_REVIEW_REQUIRED",label:"eTIMS records need review.",count:c.etimsReviewFindings});
@@ -110,14 +111,14 @@ export function createPostgresAccountantOperationsRepository(database:DatabaseCl
       return rows.map(normalize);
     },
     async getBatch(businessId,batchId,userId) {
-      const batches=await sql.unsafe("SELECT "+fields+" FROM accountant_import_batches ib INNER JOIN businesses b ON b.id=ib.business_id WHERE ib.business_id=$1 AND ib.id=$2 AND ("+view+") LIMIT 1",[businessId,batchId,userId]) as Record<string,unknown>[];
+      const batches=await sql.unsafe("SELECT "+fields+" FROM accountant_import_batches ib INNER JOIN businesses b ON b.id=ib.business_id WHERE ib.business_id=$1 AND ib.id=$2 AND ("+batchView+") LIMIT 1",[businessId,batchId,userId]) as Record<string,unknown>[];
       if(!batches[0])return null;
       const rows=await sql.unsafe("SELECT id,row_number AS \"rowNumber\",raw_data AS \"rawData\",normalized_data AS \"normalizedData\",status,error_details AS issues FROM accountant_import_rows WHERE business_id=$1 AND batch_id=$2 ORDER BY row_number LIMIT 200",[businessId,batchId]) as AccountantImportPreview["rows"];
       return {batch:normalize(batches[0]),rows:rows.map(r=>({...r,rowNumber:Number(r.rowNumber),issues:Array.isArray(r.issues)?r.issues:[]}))};
     },
     async confirmBatch(businessId,batchId,userId) {
       return sql.begin(async tx=>{
-        const selected=await tx.unsafe("SELECT "+fields+" FROM accountant_import_batches ib INNER JOIN businesses b ON b.id=ib.business_id WHERE ib.business_id=$1 AND ib.id=$2 AND ("+manage+") FOR UPDATE",[businessId,batchId,userId]) as Record<string,unknown>[];
+        const selected=await tx.unsafe("SELECT "+fields+" FROM accountant_import_batches ib INNER JOIN businesses b ON b.id=ib.business_id WHERE ib.business_id=$1 AND ib.id=$2 AND ("+batchManage+") FOR UPDATE",[businessId,batchId,userId]) as Record<string,unknown>[];
         const batch=selected[0];if(!batch)return null;
         if(String(batch.status)==="COMPLETED")return normalize(batch);
         if(String(batch.status)!=="UPLOADED")throw new ConflictError("This import is no longer awaiting confirmation.");
@@ -206,7 +207,7 @@ export function createPostgresAccountantOperationsRepository(database:DatabaseCl
       if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))throw new ValidationError("Period must use YYYY-MM format.");
       const start=period+"-01";const end=new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7)),0)).toISOString().slice(0,10);
       const access=await sql.unsafe("SELECT b.id,b.timezone FROM businesses b WHERE b.id=$1 AND ("+view+")",[businessId,userId]) as Array<{id:string;timezone:string}>;if(!access.length)return null;
-      const bankRows=await sql.unsafe("SELECT x.id,x.transaction_date::text AS transactiondate,x.narration,x.reference,x.debit_minor::text AS debitminor,x.credit_minor::text AS creditminor,x.classification,NOT EXISTS(SELECT 1 FROM accountant_evidence_reviews rv WHERE rv.business_id=x.business_id AND rv.bank_entry_id=x.id AND rv.status IN ('CONFIRMED','EXPLAINED')) AS isreviewed FROM bank_statement_entries x WHERE x.business_id=$1 AND x.transaction_date BETWEEN $2 AND $3 ORDER BY x.transaction_date",[businessId,start,end]) as Array<{id:string;transactiondate:string;narration:string;reference:string|null;debitminor:string;creditminor:string;classification:NormalizedBankEntry["classification"];isreviewed:boolean}>;
+      const bankRows=await sql.unsafe("SELECT x.id,x.transaction_date::text AS transactiondate,x.narration,x.reference,x.debit_minor::text AS debitminor,x.credit_minor::text AS creditminor,x.classification,EXISTS(SELECT 1 FROM accountant_evidence_reviews rv WHERE rv.business_id=x.business_id AND rv.bank_entry_id=x.id AND rv.status IN ('CONFIRMED','EXPLAINED')) AS isreviewed FROM bank_statement_entries x WHERE x.business_id=$1 AND x.transaction_date BETWEEN $2 AND $3 ORDER BY x.transaction_date",[businessId,start,end]) as Array<{id:string;transactiondate:string;narration:string;reference:string|null;debitminor:string;creditminor:string;classification:NormalizedBankEntry["classification"];isreviewed:boolean}>;
       const bankEntries=bankRows.map(row=>({id:row.id,transactionDate:row.transactiondate,narration:row.narration,reference:row.reference,debitMinor:row.debitminor,creditMinor:row.creditminor,classification:row.classification,isReviewed:row.isreviewed}));
       const etimsRows=await sql.unsafe(`SELECT e.id,e.report_type AS reporttype,e.transaction_type AS transactiontype,e.invoice_date::text AS invoicedate,e.invoice_number AS invoicenumber,e.cu_invoice_number AS cuinvoicenumber,e.total_minor::text AS totalminor,
         (jsonb_array_length(COALESCE(r.error_details,'[]'::jsonb))>0 AND NOT EXISTS(
@@ -233,6 +234,10 @@ export function createPostgresAccountantOperationsRepository(database:DatabaseCl
         SELECT
           b.id AS "businessId",
           b.name AS "businessName",
+          b.timezone AS "timezone",
+          (EXISTS(SELECT 1 FROM workspace_memberships wmr WHERE wmr.workspace_id=b.workspace_id AND wmr.user_id=$5 AND wmr.role IN ('OWNER','ADMIN')) OR EXISTS(SELECT 1 FROM business_memberships bmr WHERE bmr.business_id=b.id AND bmr.user_id=$5 AND bmr.role IN ('BUSINESS_ADMIN','ACCOUNTANT'))) AS "canManage",
+          (EXISTS(SELECT 1 FROM workspace_memberships wrr WHERE wrr.workspace_id=b.workspace_id AND wrr.user_id=$5 AND wrr.role IN ('OWNER','ADMIN')) OR EXISTS(SELECT 1 FROM business_memberships brr WHERE brr.business_id=b.id AND brr.user_id=$5 AND brr.role='BUSINESS_ADMIN')) AS "canReview",
+          EXISTS(SELECT 1 FROM workspace_memberships wlr WHERE wlr.workspace_id=b.workspace_id AND wlr.user_id=$5 AND wlr.role IN ('OWNER','ADMIN')) AS "canLock",
           c.status,
           c.notes,
           c.signed_off_at AS "signedOffAt",
@@ -271,7 +276,16 @@ export function createPostgresAccountantOperationsRepository(database:DatabaseCl
               )) AS "etimsReviewFindings",
           (SELECT count(*)::int FROM exceptions e
             WHERE e.business_id=b.id AND e.status IN ('OPEN','IN_REVIEW')
-              ) AS "openExceptions",
+              AND (
+                EXISTS(SELECT 1 FROM transactions et WHERE et.business_id=e.business_id AND et.id=e.transaction_id
+                  AND et.transaction_at >= ($2::date::timestamp AT TIME ZONE b.timezone)
+                  AND et.transaction_at < (($3::date + interval '1 day')::timestamp AT TIME ZONE b.timezone))
+                OR EXISTS(SELECT 1 FROM invoices ei WHERE ei.business_id=e.business_id AND ei.id=e.invoice_id
+                  AND ei.issue_date BETWEEN $2::date AND $3::date)
+                OR (e.transaction_id IS NULL AND e.invoice_id IS NULL
+                  AND e.created_at >= ($2::date::timestamp AT TIME ZONE b.timezone)
+                  AND e.created_at < (($3::date + interval '1 day')::timestamp AT TIME ZONE b.timezone))
+              )) AS "openExceptions",
           (SELECT COALESCE(sum(jsonb_array_length(i.source_metadata->'balance_mismatch_rows')),0)::int
             FROM accountant_import_batches i
             WHERE i.business_id=b.id AND i.source_type='BANK_STATEMENT' AND i.status='COMPLETED'
@@ -297,7 +311,7 @@ export function createPostgresAccountantOperationsRepository(database:DatabaseCl
       `,[period,start,end,workspaceId,userId]) as Array<Record<string,unknown>>;
       return data.map(row=>{
         const counts={mpesaTransactions:Number(row.mpesaTransactions),bankStatements:Number(row.bankStatements),etimsSalesReports:Number(row.etimsSalesReports),etimsPurchaseReports:Number(row.etimsPurchaseReports),bankEntries:Number(row.bankEntries),unmatchedBankEntries:Number(row.unmatchedBankEntries),etimsRecords:Number(row.etimsRecords),etimsReviewFindings:Number(row.etimsReviewFindings),openExceptions:Number(row.openExceptions),bankBalanceMismatches:Number(row.bankBalanceMismatches),rejectedImportRows:Number(row.rejectedImportRows)};
-        return {businessId:String(row.businessId),businessName:String(row.businessName),status:String(row.status||"NOT_STARTED") as BusinessCloseSummary["status"],notes:row.notes==null?null:String(row.notes),readiness:blockers(counts),counts,signedOffAt:row.signedOffAt?new Date(row.signedOffAt as Date|string).toISOString():null};
+        return {businessId:String(row.businessId),businessName:String(row.businessName),timezone:String(row.timezone || "Africa/Nairobi"),status:String(row.status||"NOT_STARTED") as BusinessCloseSummary["status"],notes:row.notes==null?null:String(row.notes),readiness:blockers(counts),counts,signedOffAt:row.signedOffAt?new Date(row.signedOffAt as Date|string).toISOString():null,canManage:Boolean(row.canManage),canReview:Boolean(row.canReview),canLock:Boolean(row.canLock)};
       });
     },
     async saveClose(input) {
@@ -330,7 +344,17 @@ export function createPostgresAccountantOperationsRepository(database:DatabaseCl
                       AND ((rv.review_type='ETIMS_BANK' AND rv.status IN ('CONFIRMED','EXPLAINED'))
                         OR (rv.review_type='ETIMS_RECORD' AND rv.status='EXPLAINED'))))
               )) AS "etimsReviewFindings",
-              (SELECT count(*)::int FROM exceptions e WHERE e.business_id=b.id AND e.status IN ('OPEN','IN_REVIEW')) AS "openExceptions",
+              (SELECT count(*)::int FROM exceptions e WHERE e.business_id=b.id AND e.status IN ('OPEN','IN_REVIEW')
+                AND (
+                  EXISTS(SELECT 1 FROM transactions et WHERE et.business_id=e.business_id AND et.id=e.transaction_id
+                    AND et.transaction_at >= ($2::date::timestamp AT TIME ZONE b.timezone)
+                    AND et.transaction_at < (($3::date + interval '1 day')::timestamp AT TIME ZONE b.timezone))
+                  OR EXISTS(SELECT 1 FROM invoices ei WHERE ei.business_id=e.business_id AND ei.id=e.invoice_id
+                    AND ei.issue_date BETWEEN $2::date AND $3::date)
+                  OR (e.transaction_id IS NULL AND e.invoice_id IS NULL
+                    AND e.created_at >= ($2::date::timestamp AT TIME ZONE b.timezone)
+                    AND e.created_at < (($3::date + interval '1 day')::timestamp AT TIME ZONE b.timezone))
+                )) AS "openExceptions",
               (SELECT COALESCE(sum(jsonb_array_length(i.source_metadata->'balance_mismatch_rows')),0)::int FROM accountant_import_batches i WHERE i.business_id=b.id AND i.source_type='BANK_STATEMENT' AND i.status='COMPLETED' AND COALESCE(i.period_start,$2::date)<=$3::date AND COALESCE(i.period_end,$3::date)>=$2::date AND jsonb_array_length(COALESCE(i.source_metadata->'balance_mismatch_rows','[]'::jsonb))>0 AND NOT EXISTS(SELECT 1 FROM accountant_evidence_reviews rv WHERE rv.business_id=i.business_id AND rv.batch_id=i.id AND rv.review_type='BANK_STATEMENT' AND rv.status='EXPLAINED')) AS "bankBalanceMismatches",
               (SELECT COALESCE(sum(i.rejected_rows),0)::int FROM accountant_import_batches i WHERE i.business_id=b.id AND i.status='COMPLETED' AND COALESCE(i.period_start,$2::date)<=$3::date AND COALESCE(i.period_end,$3::date)>=$2::date) AS "rejectedImportRows"
             FROM businesses b WHERE b.id=$1

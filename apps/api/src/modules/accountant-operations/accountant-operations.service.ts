@@ -90,12 +90,15 @@ export function createAccountantOperationsService(repository:AccountantOperation
     },
     closeOverview:(workspaceId,period,userId)=>repository.listWorkspaceCloses(workspaceId,period,userId),
     async updateClose(input) {
+      if (input.status !== "IN_REVIEW") {
+        throw new ConflictError("Use the dedicated submit, review, approve, lock or reopen action for month-end workflow transitions.");
+      }
       const overview=await repository.listWorkspaceCloses(input.workspaceId,input.period,input.userId);
       if(!overview)throw new NotFoundError("Workspace not found or access denied.");
       const business=overview.find(item=>item.businessId===input.businessId);
       if(!business)throw new NotFoundError("Business not found in this workspace or access denied.");
-      if((input.status==="READY_FOR_FILING"||input.status==="CLOSED")&&!business.readiness.ready) {
-        throw new ConflictError("This period is not ready to close. Resolve the blockers first.",{blockers:business.readiness.blockers});
+      if (!["NOT_STARTED","CHANGES_REQUESTED","IN_REVIEW"].includes(business.status)) {
+        throw new ConflictError("This close cannot be restarted from its current status. Use the dedicated review workflow.");
       }
       const saved=await repository.saveClose({businessId:input.businessId,period:input.period,userId:input.userId,status:input.status,notes:input.notes});
       if(!saved)throw new NotFoundError("Business not found or access denied.");

@@ -17,8 +17,14 @@ import {
 
 export interface CustomerRecord {
   id: string; businessId: string; name: string; phone: string | null; email: string | null;
-  externalReference: string | null; archivedAt: Date | null; createdAt: Date; updatedAt: Date;
+  externalReference: string | null; aliases?: string[]; archivedAt: Date | null; createdAt: Date; updatedAt: Date;
 }
+export interface CustomerAliasRecord {
+  id: string; businessId: string; customerId: string; alias: string; normalizedAlias: string;
+  createdBy: string | null; createdAt: Date;
+}
+export interface AddCustomerAliasInput { businessId: string; customerId: string; userId: string; alias: string; }
+export interface RemoveCustomerAliasInput { businessId: string; customerId: string; aliasId: string; userId: string; }
 export interface CreateCustomerInput {
   businessId: string; userId: string; name: string; phone?: string | null;
   email?: string | null; externalReference?: string | null;
@@ -72,6 +78,9 @@ export interface CustomersRepository {
   canImportForBusiness(businessId: string, userId: string): Promise<boolean>;
   findCustomerImportConflicts(businessId: string, userId: string, lookup: CustomerContactLookup): Promise<CustomerContactValues[] | null>;
   importCustomersForBusiness(input: { businessId: string; userId: string; rows: NormalizedCustomerImportRow[] }): Promise<CustomerImportInsertResult | null>;
+  listAliases(businessId: string, customerId: string, userId: string): Promise<CustomerAliasRecord[] | null>;
+  addAlias(input: AddCustomerAliasInput): Promise<CustomerAliasRecord | null>;
+  removeAlias(input: RemoveCustomerAliasInput): Promise<boolean | null>;
 }
 export interface CustomersService extends CustomersRepository {
   previewImport(input: PreviewCustomerImportInput): Promise<CustomerImportPreview>;
@@ -87,6 +96,9 @@ export function createCustomersService(repository: CustomersRepository): Custome
     canImportForBusiness: (businessId, userId) => repository.canImportForBusiness(businessId, userId),
     findCustomerImportConflicts: (businessId, userId, lookup) => repository.findCustomerImportConflicts(businessId, userId, lookup),
     importCustomersForBusiness: (input) => repository.importCustomersForBusiness(input),
+    listAliases: (businessId, customerId, userId) => repository.listAliases(businessId, customerId, userId),
+    addAlias: (input) => repository.addAlias({ ...input, alias: input.alias.trim() }),
+    removeAlias: (input) => repository.removeAlias(input),
     async previewImport(input) {
       if (!(await repository.canImportForBusiness(input.businessId, input.userId))) {
         throw new NotFoundError("Business not found or you do not have permission to import customers.");

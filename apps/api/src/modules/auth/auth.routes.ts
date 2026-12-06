@@ -2,7 +2,7 @@ import { ServiceUnavailableError } from "@ujumu/shared";
 import type { FastifyInstance, FastifyPluginAsync } from "fastify";
 import { parseBody } from "../../lib/validation.js";
 import { createAuthenticateHook } from "../../plugins/authenticate.js";
-import { UnauthorizedError } from "./auth.errors.js";
+import { ForbiddenError, UnauthorizedError } from "./auth.errors.js";
 import { createAuthRateLimitHook } from "./auth.rate-limit.js";
 import { enforceSameOrigin } from "./auth.security.js";
 import { createPostgresAuthRepository, type AuthRepository } from "./auth.repository.js";
@@ -39,6 +39,15 @@ const authRoutes: FastifyPluginAsync<AuthRoutesOptions> = async (app, options = 
 
   app.post("/register", { preHandler: [...mutationGuards] }, async (request, reply) => {
     const body = parseBody(registerBodySchema, request.body);
+    if (app.config.NODE_ENV === "production") {
+      const authService = getService();
+      const validInvitation = body.invitationToken && authService.validateRegistrationInvitation
+        ? await authService.validateRegistrationInvitation(body.email, body.invitationToken)
+        : false;
+      if (!validInvitation) {
+        throw new ForbiddenError("A valid, unexpired invitation for this email address is required to create a pilot account.");
+      }
+    }
     const result = await getService().register(body);
     const isProduction = app.config.NODE_ENV === "production";
 

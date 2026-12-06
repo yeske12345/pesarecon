@@ -18,6 +18,10 @@ vi.mock("../hooks/use-accountant-operations",()=>({
   useReviewAccountantEvidence:mocks.useReviewAccountantEvidence,
   useConfirmAccountantImport:mocks.useConfirmAccountantImport,
 }));
+vi.mock("../hooks/use-close-workflow",()=>({
+  useWorkspaceCloseAssignees:()=>({data:[],isPending:false,isError:false}),
+  useCloseWorkload:()=>({data:[],isPending:false,isError:false}),
+}));
 beforeEach(()=>{
   mocks.useAccountantImports.mockReturnValue({data:[],isPending:false,isError:false,refetch:vi.fn()});
   mocks.useAccountantImport.mockReturnValue({data:undefined,isPending:false,isError:false,refetch:vi.fn()});

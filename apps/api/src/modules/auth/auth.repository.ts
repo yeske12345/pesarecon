@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { DatabaseClient } from "@ujumu/database";
 import { ConflictError } from "@ujumu/shared";
 
@@ -39,6 +40,7 @@ export interface CreateSessionInput {
 
 export interface AuthRepository {
   findUserByEmail(email: string): Promise<AuthUserRecord | null>;
+  hasValidWorkspaceInvitation(email: string, token: string): Promise<boolean>;
   findUserById(userId: string): Promise<AuthUserRecord | null>;
   createUser(input: CreateUserInput): Promise<AuthUserRecord>;
   createSession(input: CreateSessionInput): Promise<AuthSessionRecord>;
@@ -98,6 +100,20 @@ export function createPostgresAuthRepository(database: DatabaseClient): AuthRepo
   const { sql } = database;
 
   return {
+    async hasValidWorkspaceInvitation(email, token) {
+      const tokenHash = createHash("sha256").update(token, "utf8").digest("hex");
+      const [invitation] = await sql<{ id: string }[]>`
+        SELECT id FROM workspace_invitations
+        WHERE token_hash = ${tokenHash}
+          AND lower(email) = lower(${email})
+          AND accepted_at IS NULL
+          AND revoked_at IS NULL
+          AND expires_at > now()
+        LIMIT 1
+      `;
+      return Boolean(invitation);
+    },
+
     async findUserByEmail(email) {
       const [row] = await sql<AuthUserRecord[]>`
         SELECT

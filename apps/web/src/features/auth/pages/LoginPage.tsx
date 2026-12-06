@@ -73,7 +73,7 @@ export function LoginPage() {
           </CardContent>
         </Card>
         <p className="text-center text-sm text-muted-foreground">
-          New to Ujumu? <Link className="font-medium text-primary hover:underline" to={`/register${requestedReturn ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`}>Create an account</Link>
+          Have an invitation? <Link className="font-medium text-primary hover:underline" to={`/register${requestedReturn ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`}>Create your account</Link>
         </p>
       </div>
     </main>

@@ -12,7 +12,7 @@ import { CUSTOMER_IMPORT_MAX_COLUMNS, CUSTOMER_IMPORT_MAX_ROWS, type CustomerCol
 import { createPostgresCustomersRepository } from "./customers.repository.js";
 import type { CustomersService } from "./customers.service.js";
 import { createCustomersService } from "./customers.service.js";
-import { createCustomerBody, customerImportConfirmBody, customerImportMappingSchema, customerListQuery, customerParams, customerRecordParams, updateCustomerBody } from "./customers.schemas.js";
+import { createCustomerBody, customerImportConfirmBody, customerImportMappingSchema, customerListQuery, customerParams, customerRecordParams, customerAliasRecordParams, addCustomerAliasBody, updateCustomerBody } from "./customers.schemas.js";
 
 export interface CustomersRoutesOptions { authService?: AuthService; customersService?: CustomersService; }
 const CUSTOMER_IMPORT_MAX_FILE_SIZE_BYTES = 10 * 1_024 * 1_024;
@@ -151,6 +151,32 @@ const routes: FastifyPluginAsync<CustomersRoutesOptions> = async (app, options =
     const customer = await getService().updateForBusiness({ businessId, customerId, userId: request.auth.userId, changes });
     if (!customer) throw new NotFoundError("Customer not found or you do not have permission to update it.");
     return { data: { customer: { ...customer, createdAt: customer.createdAt.toISOString(), updatedAt: customer.updatedAt.toISOString(), archivedAt: customer.archivedAt?.toISOString() ?? null } } };
+  });
+
+  app.get("/businesses/:businessId/customers/:customerId/aliases", { preHandler: [authenticate] }, async (request) => {
+    if (!request.auth) throw new UnauthorizedError();
+    const { businessId, customerId } = parseParams(customerRecordParams, request.params);
+    const aliases = await getService().listAliases(businessId, customerId, request.auth.userId);
+    if (!aliases) throw new NotFoundError("Customer not found or access denied.");
+    return { data: { aliases: aliases.map((alias) => ({ ...alias, createdAt: alias.createdAt.toISOString() })) } };
+  });
+
+  app.post("/businesses/:businessId/customers/:customerId/aliases", { preHandler: [authenticate] }, async (request, reply) => {
+    if (!request.auth) throw new UnauthorizedError();
+    const { businessId, customerId } = parseParams(customerRecordParams, request.params);
+    const body = parseBody(addCustomerAliasBody, request.body);
+    const alias = await getService().addAlias({ businessId, customerId, userId: request.auth.userId, alias: body.alias });
+    if (!alias) throw new NotFoundError("Customer not found or you do not have permission to add aliases.");
+    return reply.status(201).send({ data: { alias: { ...alias, createdAt: alias.createdAt.toISOString() } } });
+  });
+
+  app.delete("/businesses/:businessId/customers/:customerId/aliases/:aliasId", { preHandler: [authenticate] }, async (request) => {
+    if (!request.auth) throw new UnauthorizedError();
+    const { businessId, customerId, aliasId } = parseParams(customerAliasRecordParams, request.params);
+    const removed = await getService().removeAlias({ businessId, customerId, aliasId, userId: request.auth.userId });
+    if (removed === null) throw new NotFoundError("Customer not found or you do not have permission to remove aliases.");
+    if (!removed) throw new NotFoundError("Alias not found.");
+    return { data: { removed: true } };
   });
 };
 export default routes;

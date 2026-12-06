@@ -31,4 +31,26 @@ Date bounds are inclusive. Either bound can be omitted. If both are supplied, th
 
 - KES is the only supported business currency in this beta.
 - Summary cards on the reports page remain the live all-time dashboard snapshot; the date range applies to the downloaded report.
-- PDF exports, scheduled reports and external accounting integrations are out of scope for this beta.
+- PDF branding is text and colour only: practice name, an accessible accent colour and an optional footer note. Logo uploads are not supported in this release, and report rendering never fetches a remote image.
+
+## PDF reports and practice branding (Band 1)
+
+`format=pdf` renders the same four report types as a paginated, client-ready PDF. Workspace branding is stored per practice in `workspace_report_branding` and managed through:
+
+- `GET /workspaces/:workspaceId/report-branding` — any workspace member; returns the saved identity or the practice-name default.
+- `PUT /workspaces/:workspaceId/report-branding` — workspace `OWNER`/`ADMIN` only. `practiceName` (1–120 chars), `accentColor` (six-digit hex; relative luminance must be ≤0.179 so white header text meets 4.5:1 contrast) and optional `footerNote` (≤200 chars). Unknown fields such as logo URLs are rejected.
+
+The branding is applied to the PDF header band and footer. The per-request `preparedBy` value remains available for one-off attribution. Branding never crosses workspace boundaries, and changing it does not alter report data.
+
+## Practice-wide activity and analytics (Band 1)
+
+- `GET /workspaces/:workspaceId/activity?from&to&businessId&actorUserId&action&limit` — audits scoped to businesses the caller may access, with optional client, actor (UUID) and action filters (limit 1–200, default 50). The response also lists the accessible actors seen in the filtered scope for the UI actor selector. Responses contain safe metadata only (actor name, entity type/id, request ID); audit payloads are never exposed.
+- `GET /workspaces/:workspaceId/analytics?from&to` — server-side portfolio aggregates in integer minor units over accessible businesses only, plus an open-exception breakdown. Currency totals are summed in stored minor units (KES is the only supported currency).
+- `GET /workspaces/:workspaceId/analytics/export` — the same aggregates as a CSV download with formula-injection protection.
+
+## Customer aliases, matching settings, bulk actions and schedules (Band 1)
+
+- Customer aliases are business-scoped (`customer_aliases`, unique per business after normalisation) and managed via `GET/POST /businesses/:businessId/customers/:customerId/aliases` and `DELETE .../aliases/:aliasId`. Adds and removals are audited. Aliases only contribute weak candidate evidence — they never create an exact match or an allocation. Enhanced reference normalisation likewise affects similarity evidence only, never exact matching.
+- Per-business matching settings live in `business_reconciliation_settings`, exposed at `GET/PUT /businesses/:businessId/reconciliation-settings`, and are snapshotted onto every reconciliation run (`reconciliation_runs.settings_snapshot`). Defaults preserve the previous safe behaviour; the probabilistic score floor (0.65) cannot be lowered. No setting accepts a proposal or allocates automatically.
+- Bulk exception actions use `POST /businesses/:businessId/exceptions/bulk` with an `Idempotency-Key`: explicit IDs (≤50), one transaction, durable `bulk_operations` record, per-record outcomes and replay safety. Bulk proposal acceptance uses `POST /businesses/:businessId/reconciliation-runs/:runId/proposals/bulk-accept` and only accepts high-confidence exact-reference proposals without an overpayment; all other proposals must be reviewed individually.
+- Reconciliation schedules are stored per business (`reconciliation_schedules`, timezone-aware next-run calculation, unique scheduled run records, advisory-lock claiming in the repository). **Automatic execution is not active in this release**: there is no background worker, the API reports `automaticExecutionEnabled: false`, and runs start only from the explicit `POST .../reconciliation-schedules/:scheduleId/run-now` action, which records COMPLETED/FAILED outcomes.

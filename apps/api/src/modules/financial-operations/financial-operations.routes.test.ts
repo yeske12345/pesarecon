@@ -23,6 +23,11 @@ async function setup() {
     rejectProposal: vi.fn(async (input) => ({proposalId:input.proposalId,status:"REJECTED" as const})),
     acceptProposal: vi.fn(async (input) => ({ allocation: { id: allocationId, businessId: input.businessId, transactionId, invoiceId, amountMinor: input.amountMinor ?? "2500", allocationType: "MANUAL", source: "RECONCILIATION", createdBy: input.userId, createdAt: "2026-11-28T10:00:00.000Z" } })),
     linkTransactionReversal: vi.fn(async (input) => ({ transactionId: input.transactionId, originalTransactionId: input.originalTransactionId, linked: true as const })),
+    acceptProposalsBulk: vi.fn(async (input) => ({
+      operationId: "66666666-6666-4666-8666-666666666666",
+      outcomes: input.proposalIds.map((proposalId: string) => ({ proposalId, status: "SUCCEEDED" as const, message: "Allocated." })),
+      succeeded: input.proposalIds.length, failed: 0, replayed: false,
+    })),
     reverseAllocation: vi.fn(async (input) => ({
       reversal: {
         id: "55555555-5555-4555-8555-555555555555", allocationId: input.allocationId,

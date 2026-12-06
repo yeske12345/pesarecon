@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { z } from "zod";
 
 const booleanFromEnv = z.preprocess((value) => {
@@ -9,6 +10,15 @@ const booleanFromEnv = z.preprocess((value) => {
   if (["0", "false", "no", "off"].includes(normalized)) return false;
   return value;
 }, z.boolean());
+
+const trustedProxyList = z.string().trim().min(1).refine((value) => value.split(",").every((entry) => {
+  const [address, prefix, ...extra] = entry.trim().split("/");
+  if (extra.length > 0 || !address) return false;
+  const family = isIP(address);
+  if (family === 0) return false;
+  if (prefix === undefined) return true;
+  return /^\d+$/.test(prefix) && Number(prefix) <= (family === 4 ? 32 : 128);
+}), "TRUST_PROXY must be a comma-separated list of IP addresses or CIDR ranges.");
 
 const databaseUrlSchema = z
   .string()
@@ -28,7 +38,7 @@ const envSchema = z
     LOG_LEVEL: z
       .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
       .default("info"),
-    TRUST_PROXY: booleanFromEnv.default(false),
+    TRUST_PROXY: z.union([booleanFromEnv, trustedProxyList]).default(false),
     REQUEST_BODY_LIMIT_BYTES: z.coerce
       .number()
       .int()
@@ -54,8 +64,48 @@ const envSchema = z
       .min(1)
       .max(3_600)
       .default(30),
+    APP_PUBLIC_URL: z.string().trim().url().default("http://localhost:5173"),
+    API_PUBLIC_URL: z.string().trim().url().default("http://localhost:4000"),
+    /** 32-byte hex key for AES-256-GCM webhook secrets and OAuth tokens. */
+    DATA_ENCRYPTION_KEY: z
+      .string()
+      .trim()
+      .regex(/^[0-9a-fA-F]{64}$/, "DATA_ENCRYPTION_KEY must be 64 hex characters (32 bytes).")
+      .optional(),
+    WHATSAPP_CLOUD_ENABLED: booleanFromEnv.default(false),
+    WHATSAPP_ACCESS_TOKEN: z.string().trim().optional(),
+    WHATSAPP_PHONE_NUMBER_ID: z.string().trim().optional(),
+    WHATSAPP_APP_SECRET: z.string().trim().optional(),
+    WHATSAPP_VERIFY_TOKEN: z.string().trim().min(1).optional(),
+    WHATSAPP_GRAPH_API_VERSION: z.string().trim().min(1).default("v27.0"),
+    WHATSAPP_DRY_RUN: booleanFromEnv.default(true),
+    EMAIL_NOTIFICATIONS_ENABLED: booleanFromEnv.default(false),
+    WEBHOOK_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(8),
+    WEBHOOK_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(30_000).default(10_000),
+    WEBHOOK_ALLOW_LOCALHOST: booleanFromEnv.default(false),
+    PUBLIC_API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(120),
+    INTEGRATION_REDIRECT_URI: z.string().trim().url().optional(),
+    QUICKBOOKS_ENVIRONMENT: z.enum(["sandbox", "production"]).default("sandbox"),
+    QUICKBOOKS_CLIENT_ID: z.string().trim().optional(),
+    QUICKBOOKS_CLIENT_SECRET: z.string().trim().optional(),
+    XERO_CLIENT_ID: z.string().trim().optional(),
+    XERO_CLIENT_SECRET: z.string().trim().optional(),
+    SAGE_CLIENT_ID: z.string().trim().optional(),
+    SAGE_CLIENT_SECRET: z.string().trim().optional(),
+    ZOHO_CLIENT_ID: z.string().trim().optional(),
+    ZOHO_CLIENT_SECRET: z.string().trim().optional(),
   })
   .superRefine((env, context) => {
+    if (env.NODE_ENV === "production" && env.TRUST_PROXY === true) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["TRUST_PROXY"],
+        message: "Use an explicit trusted proxy IP/CIDR list in production; blanket proxy trust is unsafe.",
+      });
+    }
+    if (env.NODE_ENV === "production" && env.INTEGRATION_REDIRECT_URI && !env.INTEGRATION_REDIRECT_URI.startsWith("https://")) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ["INTEGRATION_REDIRECT_URI"], message: "INTEGRATION_REDIRECT_URI must use HTTPS in production." });
+    }
     if (env.NODE_ENV === "production" && !env.DATABASE_URL) {
       context.addIssue({
         code: z.ZodIssueCode.custom,

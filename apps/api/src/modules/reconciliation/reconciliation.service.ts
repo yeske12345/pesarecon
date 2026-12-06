@@ -41,6 +41,7 @@ export function createReconciliationService(repository: ReconciliationRepository
         transactions: dataset.transactions,
         invoices: dataset.invoices,
         ...(dataset.historicalPayerEvidence ? { historicalPayerEvidence: dataset.historicalPayerEvidence } : {}),
+        ...(dataset.settings ? { settings: dataset.settings } : {}),
         ...(input.period ? { period: input.period } : {}),
       });
 

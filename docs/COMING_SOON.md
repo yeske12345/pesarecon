@@ -3,83 +3,73 @@
 
 This page lists planned capabilities that are not yet available in the current release. These are roadmap items, not delivery-date promises. Features may change as we validate priorities with accountants and businesses.
 
-The existing product already supports M-Pesa statement and invoice imports, reconciliation, payment allocation, exception handling, audit history, and CSV/XLSX/PDF reporting. The items below extend that foundation.
+The released product baseline supports M-Pesa statement and invoice imports, reconciliation, payment allocation, exception handling, audit history, and CSV/XLSX/PDF reporting. The current unreleased `beta-build` development tree now also contains the delivered Band 1 practice/reporting and reconciliation improvements, Band 2 receivables, Band 3 expenses and cash flow, and Band 4 client collaboration/integration foundations. Band 5 adds reusable close templates, per-period task checklists, staff assignment, a server-side practice workload matrix, independent review and database-enforced financial period locks. These are development-build capabilities, not a production release.
+
+Important boundaries remain: WhatsApp dry-run is enabled unless the operator configures approved templates, consent and credentials; email sending is not configured. Accounting-provider OAuth stores and tests connections only. It does not synchronise financial records. Existing provider CSV files are reference exports, not provider-certified import templates. Statutory task templates are configurable workflow reminders, not tax advice or an authoritative filing calendar. Bank/eTIMS source formats still require validation against real anonymised client exports.
+
+## Current development-build status
+
+Band 5 monthly-close capabilities are implemented in the local development tree:
+- Reusable VAT-registered, non-VAT and payroll-only starter checklists, plus practice-owned custom templates.
+- Idempotent generation of period task snapshots, task ownership, due dates, status and completion audit.
+- Practice workload matrix with per-client permissions and server-side staff/status filters.
+- Independent preparer/reviewer workflow, reasoned return-for-changes, approval, owner lock and reasoned reopen.
+- Database guards prevent dated financial writes during submission, approval and lock; reopening/requesting changes restores the permitted workflow.
+
+The above is not yet production-released. Review the Band 5 plan for implementation details and verification evidence.
 
 ## Planned features
 
 ### Invoicing and customer collections
 
-1. **Branded PDF invoices**  
-   Downloadable, printable invoices with business branding, customer details, line items, due dates and payment instructions.
-
-2. **Customer account statements**  
-   Date-filtered customer statements showing invoices, payments, credits, reversals and outstanding balances, with PDF and CSV export.
-
-3. **Payment reminders**  
-   Ready-to-send customer reminders based on actual invoice balances, with copy/share options first and automated delivery considered later.
-
-4. **Recurring invoices**  
+1. **Recurring invoices**
    Reusable invoice templates and scheduled draft generation, with review before an invoice is issued.
 
-5. **Payment ageing and credit control**  
-   Configurable ageing buckets, overdue balances, customer credit limits, payment promises and dispute tracking.
-
-### Expenses and cash-flow visibility
-
-6. **Expense register and receipt attachments**  
-   Record expenses by supplier, category, date and amount, and attach supporting receipts securely.
-
-7. **Recurring expense templates**  
-   Prepare repeating expense entries for review instead of silently posting transactions.
-
-8. **Budgets and spending categories**  
-   Set monthly category budgets and compare recorded spending against those budgets.
-
-9. **Cash-flow calendar**  
-   View invoice due dates, expected collections and upcoming bills. Forecasts will be clearly labelled as estimates.
+2. **Customer credit limits and dispute tracking**
+   Optional credit limits and dispute records on top of the delivered ageing view and manual payment promises.
 
 ### KRA and eTIMS reconciliation
 
-10. **KRA eTIMS / iTax report import:** Upload KRA sales and purchase transaction exports in supported CSV or Excel formats. Preview the rows, map columns and check the data before importing. The supported formats will be confirmed against the actual KRA exports.
+7. **KRA eTIMS / iTax report import:** Upload KRA sales and purchase transaction exports in supported CSV or Excel formats. Preview the rows, map columns and check the data before importing. The supported formats will be confirmed against the actual KRA exports.
 
-11. **Sales reconciliation:** Compare imported KRA sales records with Ujumu invoices and incoming M-Pesa payments to help identify sales that have not been recorded or linked correctly.
+8. **Sales reconciliation:** Compare imported KRA sales records with Ujumu invoices and incoming M-Pesa payments to help identify sales that have not been recorded or linked correctly.
 
-12. **Purchase reconciliation:** Compare supplier payments and recorded expenses with KRA purchase-invoice records, helping accountants find payments with missing, unmatched or inconsistent purchase evidence.
+9. **Purchase reconciliation:** Compare supplier payments and recorded expenses with KRA purchase-invoice records, helping accountants find payments with missing, unmatched or inconsistent purchase evidence.
 
-13. **Tax-record discrepancy review:** Flag missing records, unmatched payments, duplicates and amount or date differences for accountant investigation. A difference is a review flag, not an automatic finding of tax non-compliance: M-Pesa payments and eTIMS invoices represent different events and may fall in different periods.
+10. **Tax-record discrepancy review:** Flag missing records, unmatched payments, duplicates and amount or date differences for accountant investigation. A difference is a review flag, not an automatic finding of tax non-compliance: M-Pesa payments and eTIMS invoices represent different events and may fall in different periods.
 
 These features are planned as report-import and reconciliation tools. They will not issue eTIMS invoices, submit tax returns or represent Ujumu as a KRA-certified integrator.
 
 ### Accountant and client workflows
 
-14. **Secure client document requests**\
-    Create scoped, expiring upload links so clients can submit statements, invoices and supporting documents without accessing the accountant workspace.
+11. **Client document-request refinements**\
+    The development build now supports scoped, expiring upload-only links for statements, invoices and supporting evidence. A full logged-in client inbox, period dashboard and request-status workspace remain planned.
 
-15. **Monthly close tasks and statutory reminders**\
+12. **Monthly close tasks and statutory reminders**\
     Create period-based checklists, assign work and track configurable tax and payroll deadlines. Reminders are workflow aids, not tax advice or automatic filing.
 
-16. **Practice workload dashboard**\
+13. **Practice workload dashboard**\
     See the status of every client close, assigned staff, outstanding documents, overdue tasks and reviewer queues.
 
-17. **Month review, approval and period locking**\
+14. **Month review, approval and period locking**\
     Let preparers submit a completed month for review. Authorised reviewers can approve and lock it, with audited, permission-controlled reopening.
 
-18. **Reusable close templates and client collection portal**\
-    Reuse checklists for each accounting period and provide clients with a mobile-friendly place to submit requested evidence and see outstanding requests.
+15. **Reusable close templates and expanded client portal**\
+    Reuse checklists for each accounting period and extend the current upload-only link page into a logged-in client view of outstanding requests and submissions.
 
 ### Multi-account and platform capabilities
 
-19. **Multi-branch and multi-till management**\
+16. **Multi-branch and multi-till management**\
     Organise branches, assign M-Pesa payment accounts, restrict staff access by branch and produce branch-level or consolidated reports.
 
-20. **Email and WhatsApp notifications**\
-    Notify authorised users about completed reconciliations, assigned exceptions, unusual variances and outstanding tasks. WhatsApp delivery will depend on an approved Business Platform/provider connection and may incur messaging charges.
+17. **Notification preferences and automatic delivery**\
+    A development-only backend foundation exists for notification preferences and delivery status. The preferences UI is available, but automatic event triggers and production sender configuration remain to be completed. WhatsApp delivery depends on an approved Business Platform/provider connection and may incur messaging charges.
 
-21. **Public API and webhooks**\
-    Provide secure, documented access for approved external systems, with scoped credentials, rate limits, audit logging and event notifications.
+18. **Public API and outbound webhooks**\
+    Initial database schema foundations exist, but public API-key authentication, versioned API routes, endpoint management, signed delivery worker, rate limits and documentation remain to be implemented.
 
-22. **Bank reconciliation and accounting integrations**\
-    Expand statement reconciliation to supported bank formats and provide verified export/integration workflows for accounting platforms such as QuickBooks Online and Zoho Books.
+19. **Bank reconciliation and direct accounting connections**\
+    Development CSV reference exports are available for QuickBooks Online, Xero, Sage and Zoho Books. Provider-certified import templates, OAuth connections, live synchronisation and bank reconciliation remain planned.
 
 ## Additional integrations under consideration
 

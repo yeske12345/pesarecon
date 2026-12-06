@@ -24,6 +24,7 @@ export interface AuthServiceOptions {
 
 export interface AuthService {
   register(input: RegisterBody): Promise<AuthSessionResult>;
+  validateRegistrationInvitation?(email: string, token: string): Promise<boolean>;
   login(input: LoginBody): Promise<AuthSessionResult>;
   authenticateSession(rawToken: string): Promise<AuthContext>;
   logout(sessionId: string): Promise<void>;
@@ -71,6 +72,10 @@ export function createAuthService(
   }
 
   return {
+    async validateRegistrationInvitation(email, token) {
+      return repository.hasValidWorkspaceInvitation(email.trim().toLowerCase(), token.trim());
+    },
+
     async register(input) {
       const normalizedEmail = input.email.trim().toLowerCase();
       const existing = await repository.findUserByEmail(normalizedEmail);

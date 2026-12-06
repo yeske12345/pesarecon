@@ -1,4 +1,6 @@
 import type { DatabaseClient } from "@ujumu/database";
+import { ConflictError } from "@ujumu/shared";
+import { normalizeAlias } from "@ujumu/reconciliation";
 import {
   buildCustomerImportLookup,
   classifyCustomerImportRows,
@@ -7,7 +9,7 @@ import {
   type CustomerContactValues,
   type NormalizedCustomerImportRow,
 } from "./customer-import-validator.js";
-import type { CustomersRepository, CustomerRecord, CustomerImportInsertResult } from "./customers.service.js";
+import type { CustomersRepository, CustomerRecord, CustomerImportInsertResult, CustomerAliasRecord } from "./customers.service.js";
 
 function dates(row: CustomerRecord): CustomerRecord {
   return { ...row, createdAt: row.createdAt instanceof Date ? row.createdAt : new Date(row.createdAt), updatedAt: row.updatedAt instanceof Date ? row.updatedAt : new Date(row.updatedAt), archivedAt: row.archivedAt ? (row.archivedAt instanceof Date ? row.archivedAt : new Date(row.archivedAt)) : null };
@@ -25,12 +27,19 @@ export function createPostgresCustomersRepository(database: DatabaseClient): Cus
       `;
       if (!access.length) return null;
       const rows = await sql<CustomerRecord[]>`
-        SELECT id, business_id AS "businessId", name, phone, email,
-          external_reference AS "externalReference", archived_at AS "archivedAt", created_at AS "createdAt", updated_at AS "updatedAt"
-        FROM customers WHERE business_id = ${businessId}
-          AND (${includeArchived} OR archived_at IS NULL)
-          AND (${search ?? null}::text IS NULL OR name ILIKE ${`%${search ?? ""}%`} OR COALESCE(phone, '') ILIKE ${`%${search ?? ""}%`} OR COALESCE(email, '') ILIKE ${`%${search ?? ""}%`} OR COALESCE(external_reference, '') ILIKE ${`%${search ?? ""}%`})
-        ORDER BY archived_at NULLS FIRST, lower(name), id
+        SELECT c.id, c.business_id AS "businessId", c.name, c.phone, c.email,
+          c.external_reference AS "externalReference", COALESCE(alias.aliases, ARRAY[]::text[]) AS aliases,
+          c.archived_at AS "archivedAt", c.created_at AS "createdAt", c.updated_at AS "updatedAt"
+        FROM customers c
+        LEFT JOIN LATERAL (
+          SELECT array_agg(ca.alias ORDER BY lower(ca.alias), ca.alias) AS aliases
+          FROM customer_aliases ca WHERE ca.business_id = c.business_id AND ca.customer_id = c.id
+        ) alias ON true
+        WHERE c.business_id = ${businessId}
+          AND (${includeArchived} OR c.archived_at IS NULL)
+          AND (${search ?? null}::text IS NULL OR c.name ILIKE ${`%${search ?? ""}%`} OR COALESCE(c.phone, '') ILIKE ${`%${search ?? ""}%`} OR COALESCE(c.email, '') ILIKE ${`%${search ?? ""}%`} OR COALESCE(c.external_reference, '') ILIKE ${`%${search ?? ""}%`}
+            OR EXISTS (SELECT 1 FROM customer_aliases ca WHERE ca.business_id = c.business_id AND ca.customer_id = c.id AND ca.alias ILIKE ${`%${search ?? ""}%`}))
+        ORDER BY c.archived_at NULLS FIRST, lower(c.name), c.id
       `;
       return rows.map(dates);
     },
@@ -174,6 +183,77 @@ export function createPostgresCustomersRepository(database: DatabaseClient): Cus
             external_reference AS "externalReference", archived_at AS "archivedAt", created_at AS "createdAt", updated_at AS "updatedAt"
         `;
         return { inserted: inserted.length, customers: inserted.map(dates), duplicates: classification.duplicates };
+      });
+    },
+    async listAliases(businessId, customerId, userId) {
+      const access = await sql<Array<{ id: string }>>`
+        SELECT c.id FROM customers c
+        INNER JOIN workspace_memberships wm ON wm.workspace_id = (SELECT workspace_id FROM businesses WHERE id = c.business_id) AND wm.user_id = ${userId}
+        LEFT JOIN business_memberships bm ON bm.business_id = c.business_id AND bm.user_id = ${userId}
+        WHERE c.business_id = ${businessId} AND c.id = ${customerId} AND (wm.role IN ('OWNER', 'ADMIN') OR bm.user_id IS NOT NULL)
+        LIMIT 1
+      `;
+      if (!access.length) return null;
+      return sql<CustomerAliasRecord[]>`
+        SELECT id, business_id AS "businessId", customer_id AS "customerId", alias, normalized_alias AS "normalizedAlias",
+          created_by AS "createdBy", created_at AS "createdAt"
+        FROM customer_aliases WHERE business_id = ${businessId} AND customer_id = ${customerId}
+        ORDER BY lower(alias), alias, id
+      `;
+    },
+    async addAlias(input) {
+      const normalized = normalizeAlias(input.alias);
+      if (!normalized) throw new ConflictError("Enter a non-empty customer alias.");
+      return sql.begin(async (tx) => {
+        const access = await tx<Array<{ id: string }>>`
+          SELECT c.id FROM customers c
+          INNER JOIN workspace_memberships wm ON wm.workspace_id = (SELECT workspace_id FROM businesses WHERE id = c.business_id) AND wm.user_id = ${input.userId}
+          LEFT JOIN business_memberships bm ON bm.business_id = c.business_id AND bm.user_id = ${input.userId}
+          WHERE c.business_id = ${input.businessId} AND c.id = ${input.customerId} AND c.archived_at IS NULL
+            AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+          FOR UPDATE OF c
+        `;
+        if (!access.length) return null;
+        try {
+          const [row] = await tx<CustomerAliasRecord[]>`
+            INSERT INTO customer_aliases (business_id, customer_id, alias, normalized_alias, created_by)
+            VALUES (${input.businessId}, ${input.customerId}, ${input.alias}, ${normalized}, ${input.userId})
+            RETURNING id, business_id AS "businessId", customer_id AS "customerId", alias, normalized_alias AS "normalizedAlias",
+              created_by AS "createdBy", created_at AS "createdAt"
+          `;
+          if (!row) return null;
+          await tx`INSERT INTO audit_events (business_id, actor_user_id, action, entity_type, entity_id, after_data)
+            VALUES (${input.businessId}, ${input.userId}, 'CUSTOMER_ALIAS_ADDED', 'CUSTOMER', ${input.customerId},
+              ${JSON.stringify({ aliasId: row.id, alias: row.alias, normalizedAlias: row.normalizedAlias })}::jsonb)`;
+          return row;
+        } catch (error) {
+          if (typeof error === "object" && error !== null && "code" in error && (error as { code?: unknown }).code === "23505") {
+            throw new ConflictError("This alias is already used by another customer in this business.");
+          }
+          throw error;
+        }
+      });
+    },
+    async removeAlias(input) {
+      return sql.begin(async (tx) => {
+        const access = await tx<Array<{ id: string }>>`
+          SELECT c.id FROM customers c
+          INNER JOIN workspace_memberships wm ON wm.workspace_id = (SELECT workspace_id FROM businesses WHERE id = c.business_id) AND wm.user_id = ${input.userId}
+          LEFT JOIN business_memberships bm ON bm.business_id = c.business_id AND bm.user_id = ${input.userId}
+          WHERE c.business_id = ${input.businessId} AND c.id = ${input.customerId}
+            AND (wm.role IN ('OWNER', 'ADMIN') OR bm.role IN ('BUSINESS_ADMIN', 'ACCOUNTANT'))
+          LIMIT 1
+        `;
+        if (!access.length) return null;
+        const [removed] = await tx<Array<{ id: string; alias: string }>>`
+          DELETE FROM customer_aliases WHERE business_id = ${input.businessId} AND customer_id = ${input.customerId} AND id = ${input.aliasId}
+          RETURNING id, alias
+        `;
+        if (!removed) return false;
+        await tx`INSERT INTO audit_events (business_id, actor_user_id, action, entity_type, entity_id, after_data)
+          VALUES (${input.businessId}, ${input.userId}, 'CUSTOMER_ALIAS_REMOVED', 'CUSTOMER', ${input.customerId},
+            ${JSON.stringify({ aliasId: removed.id, alias: removed.alias })}::jsonb)`;
+        return true;
       });
     },
   };

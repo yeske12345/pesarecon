@@ -1,11 +1,12 @@
 import type { DatabaseClient, SqlExecutor } from "@ujumu/database";
 import { ConflictError, formatMoneyMinorUnits, type MatchConfidence, type MatchProposalStatus, type ReconciliationResultOutcome, type ReconciliationRunStatus } from "@ujumu/shared";
-import type { MatchProposal as DomainMatchProposal, ReconciliationInput, ReconciliationResult as DomainReconciliationResult, ReconciliationTransaction, ReconciliationInvoice } from "@ujumu/reconciliation";
+import type { MatchProposal as DomainMatchProposal, ReconciliationInput, ReconciliationResult as DomainReconciliationResult, ReconciliationSettings, ReconciliationTransaction, ReconciliationInvoice } from "@ujumu/reconciliation";
 
 export interface ReconciliationDataset {
   transactions: ReconciliationTransaction[];
   invoices: ReconciliationInvoice[];
   historicalPayerEvidence?: Array<{ payerPhone: string; customerPhone: string; businessId: string; successfulPayments: number }>;
+  settings?: Partial<ReconciliationSettings>;
 }
 
 export interface ReconciliationRunSummary {
@@ -24,6 +25,7 @@ export interface ReconciliationRunSummary {
   unmatchedCount: number;
   startedAt: string;
   completedAt: string | null;
+  settingsSnapshot?: Record<string, unknown> | null;
 }
 
 export interface ReconciliationProposalRecord {
@@ -80,7 +82,7 @@ export interface ReconciliationRepository {
 interface RunRow {
   id: string; businessId: string; initiatedBy: string; status: ReconciliationRunStatus; idempotencyKey: string; rulesVersion: string;
   periodStart: string | null; periodEnd: string | null; transactionCount: number; invoiceCount: number; matchedCount: number; suggestedCount: number; unmatchedCount: number;
-  startedAt: Date | string; completedAt: Date | string | null;
+  startedAt: Date | string; completedAt: Date | string | null; settingsSnapshot?: Record<string, unknown> | null;
 }
 interface TransactionRow extends Omit<ReconciliationTransaction, "amountMinor" | "availableMinor" | "transactionAt"> { amountMinor: string; availableMinor: string; transactionAt: Date | string | null; reviewRequiredReason: string | null; }
 interface InvoiceRow extends Omit<ReconciliationInvoice, "amountDueMinor" | "outstandingMinor"> { amountDueMinor: string; outstandingMinor: string; }
@@ -124,7 +126,7 @@ async function readRunDetail(sql: SqlExecutor, businessId: string, runId: string
   const [run] = await sql<RunRow[]>`
     SELECT id, business_id AS "businessId", initiated_by AS "initiatedBy", status, idempotency_key AS "idempotencyKey", rules_version AS "rulesVersion",
       period_start AS "periodStart", period_end AS "periodEnd", transaction_count AS "transactionCount", invoice_count AS "invoiceCount",
-      matched_count AS "matchedCount", suggested_count AS "suggestedCount", unmatched_count AS "unmatchedCount", started_at AS "startedAt", completed_at AS "completedAt"
+      matched_count AS "matchedCount", suggested_count AS "suggestedCount", unmatched_count AS "unmatchedCount", started_at AS "startedAt", completed_at AS "completedAt", settings_snapshot AS "settingsSnapshot"
     FROM reconciliation_runs WHERE business_id = ${businessId} AND id = ${runId} LIMIT 1
   `;
   if (!run) return null;
@@ -189,6 +191,24 @@ export function createPostgresReconciliationRepository(database: DatabaseClient)
       `;
       if (!business) return null;
 
+      const [settingsRow] = await sql<Array<{
+        aliasEvidenceEnabled: boolean; referenceNormalisationEnabled: boolean; historicalPayerEvidenceEnabled: boolean;
+        groupedSettlementsEnabled: boolean; probabilisticAssignmentEnabled: boolean; minimumScoreBasisPoints: number;
+      }>>`
+        SELECT alias_evidence_enabled AS "aliasEvidenceEnabled", reference_normalisation_enabled AS "referenceNormalisationEnabled",
+          historical_payer_evidence_enabled AS "historicalPayerEvidenceEnabled", grouped_settlements_enabled AS "groupedSettlementsEnabled",
+          probabilistic_assignment_enabled AS "probabilisticAssignmentEnabled", minimum_score_basis_points AS "minimumScoreBasisPoints"
+        FROM business_reconciliation_settings WHERE business_id = ${input.businessId} LIMIT 1
+      `;
+      const settings = settingsRow ? {
+        aliasEvidenceEnabled: settingsRow.aliasEvidenceEnabled,
+        referenceNormalisationEnabled: settingsRow.referenceNormalisationEnabled,
+        historicalPayerEvidenceEnabled: settingsRow.historicalPayerEvidenceEnabled,
+        groupedSettlementsEnabled: settingsRow.groupedSettlementsEnabled,
+        probabilisticAssignmentEnabled: settingsRow.probabilisticAssignmentEnabled,
+        minimumProbabilisticScore: settingsRow.minimumScoreBasisPoints / 10_000,
+      } : undefined;
+
       const transactionRows = await sql<TransactionRow[]>`
         SELECT t.id, t.business_id AS "businessId", t.receipt_code AS "receiptCode", t.account_reference AS "accountReference",
           t.amount_minor::text AS "amountMinor", t.currency, t.transaction_type AS "transactionType", t.direction,
@@ -231,9 +251,14 @@ export function createPostgresReconciliationRepository(database: DatabaseClient)
           i.amount_due_minor::text AS "amountDueMinor", GREATEST(i.amount_due_minor - COALESCE(allocated.effective_minor, 0), 0)::text AS "outstandingMinor",
           i.currency, CASE WHEN i.amount_due_minor <= COALESCE(allocated.effective_minor, 0) THEN 'PAID' WHEN COALESCE(allocated.effective_minor, 0) > 0 THEN 'PARTIALLY_PAID' ELSE 'OPEN' END AS status,
           COALESCE(c.name, i.customer_name) AS "customerName", COALESCE(c.phone, i.customer_phone) AS "customerPhone",
+          COALESCE(alias.aliases, ARRAY[]::text[]) AS "customerAliases",
           i.issue_date::text AS "issueDate", i.due_date::text AS "dueDate"
         FROM invoices i
         LEFT JOIN customers c ON c.business_id = i.business_id AND c.id = i.customer_id
+        LEFT JOIN LATERAL (
+          SELECT array_agg(ca.alias ORDER BY lower(ca.alias), ca.alias) AS aliases
+          FROM customer_aliases ca WHERE ca.business_id = i.business_id AND ca.customer_id = i.customer_id
+        ) alias ON true
         LEFT JOIN LATERAL (
           SELECT COALESCE(SUM(GREATEST(a.amount_minor - COALESCE(reversed.reversed_minor, 0), 0)), 0)::bigint AS effective_minor
           FROM allocations a
@@ -267,6 +292,7 @@ export function createPostgresReconciliationRepository(database: DatabaseClient)
 
       return {
         historicalPayerEvidence,
+        settings,
         transactions: transactionRows.map((row) => ({
           ...row, amountMinor: BigInt(row.amountMinor), availableMinor: BigInt(row.availableMinor),
           transactionAt: iso(row.transactionAt),
@@ -296,10 +322,11 @@ export function createPostgresReconciliationRepository(database: DatabaseClient)
         const startedAt = new Date().toISOString();
         const [run] = await tx<RunRow[]>`
           INSERT INTO reconciliation_runs (
-            business_id, initiated_by, status, idempotency_key, rules_version, period_start, period_end,
+            business_id, initiated_by, status, idempotency_key, rules_version, settings_snapshot, period_start, period_end,
             transaction_count, invoice_count, matched_count, suggested_count, unmatched_count, started_at, completed_at
           ) VALUES (
             ${input.businessId}, ${input.userId}, 'COMPLETED', ${input.idempotencyKey}, 'v2',
+            ${JSON.stringify(input.result.settings)}::jsonb,
             ${input.period?.startDate ?? null}, ${input.period?.endDate ?? null},
             ${input.result.summary.transactionCount}, ${input.result.summary.invoiceCount}, ${input.result.summary.matchedCount},
             ${input.result.summary.suggestedCount}, ${input.result.summary.unmatchedCount}, ${startedAt}, ${startedAt}
