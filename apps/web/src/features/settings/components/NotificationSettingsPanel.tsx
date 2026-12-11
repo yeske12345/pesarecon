@@ -2,9 +2,8 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, MessageCircle, ShieldCheck } from "lucide-react";
 import { NOTIFICATION_EVENT_TYPES, type NotificationEventType } from "@ujumu/shared";
-import { Badge } from "@/components/ui/badge";
+import { UjumuEmpty, UjumuPanel, UjumuPanelHeader, UjumuPill, UjumuTrustStrip } from "@/components/design/ujumu";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ErrorState, LoadingState } from "@/components/common/StateViews";
@@ -120,14 +119,15 @@ export function NotificationSettingsPanel() {
   const whatsappStatus = status.data?.whatsapp;
 
   return (
-    <Card className="max-w-4xl">
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted"><BellRing className="h-4 w-4" /></div>
-          <div><CardTitle>Notifications</CardTitle><CardDescription>Configure event preferences and inspect delivery status for the selected client business.</CardDescription></div>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <UjumuPanel>
+      <UjumuPanelHeader
+        icon={<BellRing />}
+        eyebrow="Client alerts"
+        title="Notifications"
+        description="Configure event preferences and inspect delivery status for the selected client business."
+        action={selectedBusinessId ? <UjumuPill tone="neutral">{selectedBusiness.name}</UjumuPill> : null}
+      />
+      <div className="space-y-4 p-5 pt-4">
         {isLoading ? <LoadingState label="Loading client businesses..." /> : isUnavailable ? (
           <ErrorState title="Business unavailable" description="Notification settings could not be loaded." onRetry={retryBusinessDirectory} />
         ) : !selectedBusinessId ? (
@@ -137,22 +137,20 @@ export function NotificationSettingsPanel() {
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="neutral">{selectedBusiness.name}</Badge>
-              {whatsappStatus?.sendingAvailable ? <Badge variant="success">WhatsApp sender configured</Badge> : <Badge variant="warning">WhatsApp unavailable</Badge>}
-              {whatsappStatus?.dryRun ? <Badge variant="neutral">Dry run enabled</Badge> : null}
+              {whatsappStatus?.sendingAvailable ? <UjumuPill tone="success">WhatsApp sender configured</UjumuPill> : <UjumuPill tone="review">WhatsApp unavailable</UjumuPill>}
+              {whatsappStatus?.dryRun ? <UjumuPill tone="neutral">Dry run enabled</UjumuPill> : null}
             </div>
-            <div className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
-              <div className="flex items-center gap-2 font-medium text-foreground"><ShieldCheck className="h-4 w-4 text-[#008F4C]" />Delivery safety</div>
-              <p className="mt-1">WhatsApp requires a consented recipient, an approved template and server-side Meta credentials. The current sender is {whatsappStatus?.senderConfigured ? "configured" : "not configured"} and {whatsappStatus?.dryRun ? "dry-run mode is on, so no messages can be sent." : whatsappStatus?.sendingAvailable ? "live sending is enabled by environment configuration." : "live sending is unavailable."} A provider acceptance is not a delivery confirmation. Current configured Graph API version: {whatsappStatus?.graphApiVersion ?? "not available"}.</p>
+            <UjumuTrustStrip icon={<ShieldCheck />} title="Delivery safety" tone="info">
+              <p>WhatsApp requires a consented recipient, an approved template and server-side Meta credentials. The current sender is {whatsappStatus?.senderConfigured ? "configured" : "not configured"} and {whatsappStatus?.dryRun ? "dry-run mode is on, so no messages can be sent." : whatsappStatus?.sendingAvailable ? "live sending is enabled by environment configuration." : "live sending is unavailable."} A provider acceptance is not a delivery confirmation. Current configured Graph API version: {whatsappStatus?.graphApiVersion ?? "not available"}.</p>
               <p className="mt-1">Email is not configured. Enabling email delivery is unavailable in this build.</p>
-            </div>
+            </UjumuTrustStrip>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5"><Label htmlFor="notify-event">Event</Label>
                 <select id="notify-event" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={eventType} onChange={(event) => setEventType(event.target.value as NotificationEventType)}>
                   {NOTIFICATION_EVENT_TYPES.map((value) => <option key={value} value={value}>{EVENT_LABELS[value]}</option>)}
                 </select>
               </div>
-              <div className="flex items-end rounded-md border p-3">
+              <div className="flex items-end rounded-xl border border-border/70 p-3">
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={whatsappEnabled} onChange={(event) => setWhatsappEnabled(event.target.checked)} disabled={!canWrite} /><MessageCircle className="h-4 w-4 text-[#16A34A]" />Enable WhatsApp for this event</label>
               </div>
               <div className="space-y-1.5"><Label htmlFor="notify-phone">Kenyan WhatsApp recipient</Label><Input id="notify-phone" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="0712 345 678 or +254..." disabled={!whatsappEnabled || !canWrite} /></div>
@@ -164,17 +162,17 @@ export function NotificationSettingsPanel() {
             </div>
             {!canWrite ? <p className="text-xs text-muted-foreground">This account can view notification preferences but cannot change them.</p> : null}
             {canWrite ? <div className="flex flex-wrap items-center gap-3"><Button onClick={() => save.mutate()} disabled={save.isPending || (whatsappEnabled && (!phone.trim() || !consent || !templateName.trim() || !templateLanguage.trim()))}>{save.isPending ? "Saving..." : "Save preferences"}</Button>{message ? <span role="status" className="text-xs text-muted-foreground">{message}</span> : null}</div> : null}
-            <div className="space-y-2 border-t pt-4">
+            <div className="space-y-2 border-t border-border/60 pt-4">
               <h3 className="text-sm font-semibold">Recent delivery attempts</h3>
               {deliveries.isPending ? <LoadingState label="Loading delivery history..." /> : deliveries.isError ? <ErrorState description={deliveries.error.message} onRetry={() => void deliveries.refetch()} /> : !deliveries.data?.length ? (
-                <p className="text-xs text-muted-foreground">No delivery attempts recorded. Automatic event triggers are not yet connected.</p>
+                <UjumuEmpty icon={<BellRing />} title="No delivery attempts recorded" description="Automatic event triggers are not yet connected." />
               ) : (
-                <div className="space-y-2">{deliveries.data.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs"><div><p className="font-medium">{EVENT_LABELS[item.eventType]} · {item.channel}</p><p className="text-muted-foreground">{item.recipientMasked ?? "No recipient"}{item.errorCode ? " · " + item.errorCode : ""} · {new Date(item.createdAt).toLocaleString("en-KE")}</p></div><Badge variant={item.status === "DELIVERED" || item.status === "READ" ? "success" : item.status === "FAILED" ? "danger" : "neutral"}>{item.status}</Badge></div>)}</div>
+                <div className="space-y-2">{deliveries.data.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 px-3 py-2 text-xs"><div><p className="font-medium">{EVENT_LABELS[item.eventType]} · {item.channel}</p><p className="text-muted-foreground">{item.recipientMasked ?? "No recipient"}{item.errorCode ? " · " + item.errorCode : ""} · {new Date(item.createdAt).toLocaleString("en-KE")}</p></div><UjumuPill tone={item.status === "DELIVERED" || item.status === "READ" ? "success" : item.status === "FAILED" ? "blocked" : "neutral"}>{item.status}</UjumuPill></div>)}</div>
               )}
             </div>
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </UjumuPanel>
   );
 }

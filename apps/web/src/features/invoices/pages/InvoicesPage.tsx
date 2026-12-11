@@ -2,6 +2,7 @@ import * as React from "react";
 import { Download, MessageCircle, Plus, Search } from "lucide-react";
 import { formatMoneyMinorUnits, INVOICE_STATUSES, type InvoiceStatus } from "@ujumu/shared";
 import { PageHeader } from "@/components/common/PageHeader";
+import { UjumuMetric } from "@/components/design/ujumu";
 import { BusinessRequiredState, EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { InvoiceStatusBadge } from "@/components/common/StatusBadge";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +21,8 @@ import { downloadInvoicePdf } from "@/features/receivables/hooks/use-receivables
 import { InvoiceDialog } from "../components/InvoiceDialog";
 import { InvoiceDetailDialog } from "../components/InvoiceDetailDialog";
 import { InvoiceImportPanel } from "../components/InvoiceImportPanel";
+import { RecurringInvoicesPanel } from "../components/RecurringInvoicesPanel";
+import { useIssueRecurringInvoiceDraft } from "../hooks/use-recurring-invoices";
 import { useCreateInvoice, useInvoices, useUpdateInvoice, useVoidInvoice, type InvoiceInput, type InvoiceRecord } from "../hooks/use-invoices";
 
 export function InvoicesPage() {
@@ -38,9 +41,15 @@ export function InvoicesPage() {
   const createInvoice = useCreateInvoice(selectedBusinessId);
   const updateInvoice = useUpdateInvoice(selectedBusinessId);
   const voidInvoice = useVoidInvoice(selectedBusinessId);
+  const issueRecurringDraft = useIssueRecurringInvoiceDraft(selectedBusinessId);
   const canManage = selectedBusiness.accessRole !== "VIEWER";
   const customers = (customersQuery.data?.customers ?? []).filter((customer) => !customer.archivedAt);
   const invoices = invoicesQuery.data ?? [];
+  const invoiceTotals = invoices.filter((invoice) => invoice.status !== "DRAFT").reduce((totals, invoice) => ({
+    total: totals.total + BigInt(invoice.amountDueMinor),
+    paid: totals.paid + BigInt(invoice.paidMinor),
+    outstanding: totals.outstanding + BigInt(invoice.outstandingMinor),
+  }), { total: 0n, paid: 0n, outstanding: 0n });
 
   const saveInvoice = async (input: Partial<InvoiceInput>) => {
     if (editingInvoice) await updateInvoice.mutateAsync({ invoiceId: editingInvoice.id, changes: input });
@@ -57,19 +66,33 @@ export function InvoicesPage() {
     try { await downloadInvoicePdf(selectedBusinessId, invoice.id, invoice.invoiceNumber); }
     catch (error) { setActionError(error instanceof Error ? error.message : "The invoice PDF could not be downloaded."); }
   };
+  const handleIssueDraft = async (invoice: InvoiceRecord) => {
+    if (!window.confirm(`Issue recurring invoice draft ${invoice.invoiceNumber}? This changes its status to open; it does not email or send the invoice.`)) return;
+    setActionError(null);
+    try { await issueRecurringDraft.mutateAsync(invoice.id); }
+    catch (error) { setActionError(error instanceof Error ? error.message : "The draft could not be issued."); }
+  };
 
   if (isBusinessLoading) return <LoadingState label="Loading client businesses..." />;
   if (isUnavailable) return <ErrorState title="Unable to load client businesses" description="The business directory could not be retrieved." onRetry={retryBusinessDirectory} />;
   if (!selectedBusinessId) return <BusinessRequiredState title="Add a client business before managing invoices" description="Invoices and invoice-import history are stored under a client business. Add your first client business to start creating or importing invoices." />;
 
-  return <div className="space-y-6">
+  return <div className="ujumu-redesign space-y-6">
     <PageHeader title="Invoices & Expected Payments" description={`Manage client invoices, reminders and receivables ageing for ${selectedBusiness.name}`} badge={<Badge variant="success">Live API</Badge>} actions={canManage ? <Button size="sm" onClick={openNewInvoice}><Plus className="h-4 w-4" />Create Invoice</Button> : undefined} />
     <Tabs defaultValue="register">
       <TabsList className="h-auto flex-wrap">
         <TabsTrigger value="register">Invoice register</TabsTrigger>
         <TabsTrigger value="ageing">Ageing & credit control</TabsTrigger>
+        <TabsTrigger value="recurring">Recurring invoices</TabsTrigger>
       </TabsList>
       <TabsContent value="register" className="space-y-6">
+        {!invoicesQuery.isPending && !invoicesQuery.isError && invoices.length > 0 ? (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <UjumuMetric label="Invoice value" value={formatMoneyMinorUnits(invoiceTotals.total.toString())} helper={invoices.length + " invoices in this view"} tone="info" />
+            <UjumuMetric label="Allocated" value={formatMoneyMinorUnits(invoiceTotals.paid.toString())} helper="Effective recorded payments" tone="success" />
+            <UjumuMetric label="Outstanding" value={formatMoneyMinorUnits(invoiceTotals.outstanding.toString())} helper="Balance still due" tone={invoiceTotals.outstanding > 0n ? "review" : "neutral"} />
+          </div>
+        ) : null}
         <InvoiceImportPanel businessId={selectedBusinessId} canManage={canManage} />
         {customersQuery.isError && <p role="alert" className="text-sm text-destructive">Customer records could not be loaded. You can still create an invoice without linking a customer.</p>}
         {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
@@ -88,7 +111,7 @@ export function InvoicesPage() {
                   <TableHeader><TableRow><TableHead>Invoice #</TableHead><TableHead>Customer</TableHead><TableHead>Due Date</TableHead><TableHead className="text-right">Total</TableHead><TableHead className="text-right">Paid</TableHead><TableHead className="text-right">Outstanding</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
                   <TableBody>
                     {invoices.map((invoice) => {
-                      const reminderEligible = invoice.status !== "VOID" && invoice.status !== "PAID" && BigInt(invoice.outstandingMinor) > 0n;
+                      const reminderEligible = invoice.status !== "DRAFT" && invoice.status !== "VOID" && invoice.status !== "PAID" && BigInt(invoice.outstandingMinor) > 0n;
                       return <TableRow key={invoice.id}>
                         <TableCell className="font-financial text-xs font-semibold">{invoice.invoiceNumber}</TableCell>
                         <TableCell className="text-sm">{invoice.customerName ?? "Not linked"}</TableCell>
@@ -99,6 +122,7 @@ export function InvoicesPage() {
                         <TableCell><InvoiceStatusBadge status={invoice.status} /></TableCell>
                         <TableCell>
                           <div className="flex flex-wrap justify-end gap-1">
+                            {invoice.status === "DRAFT" && canManage ? <Button size="sm" variant="outline" onClick={() => void handleIssueDraft(invoice)} disabled={issueRecurringDraft.isPending}>Issue draft</Button> : null}
                             <Button size="sm" variant="ghost" onClick={() => setDetailInvoiceId(invoice.id)}>View</Button>
                             <Button size="sm" variant="ghost" aria-label={`Download PDF for invoice ${invoice.invoiceNumber}`} onClick={() => void handlePdf(invoice)}><Download className="h-3.5 w-3.5" />PDF</Button>
                             {reminderEligible ? <Button size="sm" variant="ghost" aria-label={`Prepare reminder for invoice ${invoice.invoiceNumber}`} onClick={() => setReminderInvoiceId(invoice.id)}><MessageCircle className="h-3.5 w-3.5" />Remind</Button> : null}
@@ -119,6 +143,9 @@ export function InvoicesPage() {
       </TabsContent>
       <TabsContent value="ageing">
         <ReceivablesAgeingPanel businessId={selectedBusinessId} canManage={canManage} />
+      </TabsContent>
+      <TabsContent value="recurring">
+        <RecurringInvoicesPanel businessId={selectedBusinessId} customers={customers.map((customer) => ({ id: customer.id, name: customer.name }))} canManage={canManage} />
       </TabsContent>
     </Tabs>
     <InvoiceDialog open={invoiceDialogOpen} invoice={editingInvoice} customers={customers} onOpenChange={setInvoiceDialogOpen} onSave={saveInvoice} onCreateCustomer={() => setCustomerDialogOpen(true)} />

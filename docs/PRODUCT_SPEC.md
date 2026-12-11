@@ -9,6 +9,12 @@
 **Primary payment source:** M-Pesa  
 **Primary user:** Accountants and bookkeepers managing multiple businesses
 
+## Current implementation boundary (2026-12-06)
+
+The current development build extends the original reconciliation product with monthly-close workflows, recurring invoice templates (manual DRAFT generation only), a separate exception-evidence workflow, private local document storage, and one-to-one exact bank-to-invoice/expense evidence matching. These bank links are human-confirmed evidence records, not payment allocations or ledger postings. Branch entities/permissions, a logged-in client inbox, general-purpose split/partial bank reconciliation, accounting-provider financial synchronisation, live Daraja C2B and OCR are not complete capabilities. See docs/QA/MASTER_QA_PLAN.md for the verified scope and outstanding release gates.
+
+---
+
 ---
 
 # 1. Product Overview
@@ -158,6 +164,8 @@ Original imported data must be preserved.
 ## 3.5 Invoice
 
 An invoice represents an expected payment.
+
+Recurring invoices use a separate template record. A human can generate one occurrence as a DRAFT using the template's next due date. Template occurrence identity is unique per business/template/date, and the generated draft snapshots customer details and amount. Drafts cannot be allocated, reconciled, counted as receivables, included in cash-flow expectations or sent as payment reminders. A user with invoice-management permission must explicitly issue a draft to change it to OPEN. There is no automatic issuing, emailing, payment posting or recurring scheduler.
 
 It may contain:
 - Invoice number.
@@ -339,6 +347,7 @@ Requirements marked P0 are mandatory for the initial release.
 | INV-03 | Users can preview and validate invoice imports. | P0 |
 | INV-04 | Invoice identifiers are checked for duplicates. | P0 |
 | INV-05 | Users can view individual invoice details. | P0 |
+| INV-06 | Users can create recurring templates and manually generate idempotent DRAFT invoices; a human explicitly issues each draft. | P1 |
 | INV-06 | Invoice balances reflect valid payment allocations. | P0 |
 
 ## 5.5 Reconciliation Engine

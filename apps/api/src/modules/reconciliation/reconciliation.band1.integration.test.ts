@@ -13,6 +13,7 @@ import { createReconciliationService } from "./reconciliation.service.js";
 import { createPostgresReconciliationSettingsRepository } from "./reconciliation.settings.repository.js";
 import { createPostgresReconciliationSchedulesRepository } from "./reconciliation.schedules.js";
 import { executeScheduleRun } from "./reconciliation.schedule-runner.js";
+import { createReconciliationScheduleWorker } from "./reconciliation.schedule-worker.js";
 import { createPostgresPracticeReportsRepository } from "../reports/reports.practice.js";
 import { createPostgresReportBrandingRepository } from "../reports/reports.branding.js";
 import { createPostgresReportsRepository } from "../reports/reports.repository.js";
@@ -151,12 +152,31 @@ describeWithDatabase("Band 1 PostgreSQL behaviour", () => {
       expect(outcome.status).toBe("COMPLETED");
       const runs = await schedulesRepo.listRuns(business!.id, schedule!.id, owner);
       expect(runs?.[0]).toMatchObject({ status: "COMPLETED", trigger: "MANUAL" });
+      const staleRun = await schedulesRepo.createManualRun({
+        businessId: business!.id,
+        scheduleId: schedule!.id,
+        userId: owner,
+      });
+      expect(staleRun?.status).toBe("RUNNING");
+      await db.sql`
+        UPDATE reconciliation_schedule_runs
+        SET started_at = now() - interval '45 minutes'
+        WHERE id = ${staleRun!.id}
+      `;
       await db.sql`UPDATE reconciliation_schedules SET next_run_at = now() - interval '1 minute' WHERE id = ${schedule!.id}`;
-      const claimed = await schedulesRepo.claimDueSchedules(5);
-      expect(claimed.some((item) => item.schedule.id === schedule!.id)).toBe(true);
-      const claimedAgain = await schedulesRepo.claimDueSchedules(5);
-      expect(claimedAgain.some((item) => item.schedule.id === schedule!.id)).toBe(false);
-      await schedulesRepo.failRun({ runId: claimed[0]!.run.id, errorMessage: "test" });
+
+      const scheduleWorker = createReconciliationScheduleWorker(schedulesRepo, reconciliationService, {
+        batchSize: 5,
+        staleRunMinutes: 30,
+      });
+      const workerBatch = await scheduleWorker.runBatch();
+      expect(workerBatch).toMatchObject({ recovered: 1, claimed: 1, completed: 1, failed: 0 });
+      const afterWorkerRuns = await schedulesRepo.listRuns(business!.id, schedule!.id, owner);
+      expect(afterWorkerRuns?.some((item) => item.id === staleRun!.id && item.status === "FAILED")).toBe(true);
+      expect(afterWorkerRuns?.some((item) => item.trigger === "SCHEDULED" && item.status === "COMPLETED")).toBe(true);
+
+      const secondBatch = await scheduleWorker.runBatch();
+      expect(secondBatch).toMatchObject({ claimed: 0, completed: 0, failed: 0 });
       expect(await schedulesRepo.archive({ businessId: business!.id, scheduleId: schedule!.id, userId: owner })).toBe(true);
       expect(await schedulesRepo.list(business!.id, owner)).toEqual([]);
 
@@ -168,6 +188,14 @@ describeWithDatabase("Band 1 PostgreSQL behaviour", () => {
       expect(await practice.analytics(workspace.id, outsider, {})).toBeNull();
       const activity = await practice.activity(workspace.id, owner, { limit: 50 });
       expect(activity?.events.some((event) => event.action === "RECONCILIATION_SETTINGS_UPDATED")).toBe(true);
+      const firstActivityPage = await practice.activity(workspace.id, owner, { limit: 1 });
+      expect(firstActivityPage?.events).toHaveLength(1);
+      expect(firstActivityPage?.hasMore).toBe(true);
+      expect(firstActivityPage?.nextCursor).toBeTruthy();
+      const secondActivityPage = await practice.activity(workspace.id, owner, { limit: 1, cursor: firstActivityPage!.nextCursor! });
+      expect(secondActivityPage?.events).toHaveLength(1);
+      expect(secondActivityPage?.events[0]?.id).not.toBe(firstActivityPage?.events[0]?.id);
+      expect(new Date(secondActivityPage!.events[0]!.createdAt).getTime()).toBeLessThanOrEqual(new Date(firstActivityPage!.events[0]!.createdAt).getTime());
       expect(activity?.events.some((event) => event.action === "CUSTOMER_ALIAS_ADDED")).toBe(true);
       const scoped = await practice.activity(workspace.id, owner, { businessId: business2!.id, limit: 50 });
       expect(scoped?.events.every((event) => event.businessId === business2!.id)).toBe(true);

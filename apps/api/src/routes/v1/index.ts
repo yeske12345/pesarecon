@@ -23,11 +23,15 @@ import type { ReceivablesService } from "../../modules/receivables/receivables.s
 import receivablesRoutes from "../../modules/receivables/receivables.routes.js";
 import type { InvoiceImportsService } from "../../modules/invoices/invoice-imports.service.js";
 import invoiceImportsRoutes from "../../modules/invoices/invoice-imports.routes.js";
+import recurringInvoiceRoutes from "../../modules/invoices/recurring-invoices.routes.js";
+import type { RecurringInvoicesRepository } from "../../modules/invoices/recurring-invoices.repository.js";
 import type { ReconciliationService } from "../../modules/reconciliation/reconciliation.service.js";
 import reconciliationRoutes from "../../modules/reconciliation/reconciliation.routes.js";
 import type { FinancialOperationsService } from "../../modules/financial-operations/financial-operations.service.js";
 import financialOperationsRoutes from "../../modules/financial-operations/financial-operations.routes.js";
 import type { ExceptionsService } from "../../modules/exceptions/exceptions.service.js";
+import type { ExceptionEvidenceService } from "../../modules/exceptions/exception-evidence.service.js";
+import type { PostgresRateLimiter } from "../../lib/rate-limit.js";
 import type { LedgerService } from "../../modules/ledger/ledger.service.js";
 import ledgerRoutes from "../../modules/ledger/ledger.routes.js";
 import exceptionsRoutes from "../../modules/exceptions/exceptions.routes.js";
@@ -43,7 +47,7 @@ import accountantOperationsRoutes from "../../modules/accountant-operations/acco
 import type { ExpensesService } from "../../modules/expenses/expenses.service.js";
 import expensesRoutes from "../../modules/expenses/expenses.routes.js";
 import type { DocumentRequestsService } from "../../modules/document-requests/document-requests.service.js";
-import documentRequestsRoutes from "../../modules/document-requests/document-requests.routes.js";
+import documentRequestsRoutes, { type DocumentRequestsRateLimiters } from "../../modules/document-requests/document-requests.routes.js";
 import type { ExportProfilesService } from "../../modules/export-profiles/export-profiles.service.js";
 import exportProfilesRoutes from "../../modules/export-profiles/export-profiles.routes.js";
 import type { NotificationsService } from "../../modules/notifications/notifications.service.js";
@@ -54,6 +58,7 @@ import notificationsWebhookRoutes from "../../modules/notifications/notification
 import { createPostgresNotificationsRepository } from "../../modules/notifications/notifications.repository.js";
 import { createNotificationsService } from "../../modules/notifications/notifications.service.js";
 import { createWhatsappCloudTransport } from "../../modules/notifications/notifications.whatsapp.js";
+import { createResendPasswordResetEmailSender } from "../../modules/auth/password-reset-email.js";
 
 export interface V1RoutesOptions {
   authService?: AuthService;
@@ -68,6 +73,8 @@ export interface V1RoutesOptions {
   reconciliationService?: ReconciliationService;
   financialOperationsService?: FinancialOperationsService;
   exceptionsService?: ExceptionsService;
+  exceptionEvidenceService?: ExceptionEvidenceService;
+  exceptionEvidenceUploadLimiter?: Pick<PostgresRateLimiter, "check">;
   ledgerService?: LedgerService;
   reportsService?: ReportsService;
   brandingService?: ReportBrandingService;
@@ -78,6 +85,8 @@ export interface V1RoutesOptions {
   accountantOperationsService?: AccountantOperationsService;
   expensesService?: ExpensesService;
   documentRequestsService?: DocumentRequestsService;
+  documentRequestsRateLimiters?: DocumentRequestsRateLimiters;
+  recurringInvoicesRepository?: RecurringInvoicesRepository;
   exportProfilesService?: ExportProfilesService;
   notificationsService?: NotificationsService;
   closeWorkflowRepository?: CloseWorkflowRepository;
@@ -106,7 +115,18 @@ const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
       })
     : undefined);
   await app.register(healthRoutes, { prefix: "/health" });
-  await app.register(authRoutes, { prefix: "/auth", authService: options.authService });
+  const passwordResetEmailSender = app.config.RESEND_API_KEY && app.config.PASSWORD_RESET_FROM_EMAIL
+    ? createResendPasswordResetEmailSender({
+        apiKey: app.config.RESEND_API_KEY,
+        from: app.config.PASSWORD_RESET_FROM_EMAIL,
+        appPublicUrl: app.config.APP_PUBLIC_URL,
+      })
+    : undefined;
+  await app.register(authRoutes, {
+    prefix: "/auth",
+    authService: options.authService,
+    passwordResetEmailSender,
+  });
   await app.register(workspaceRoutes, {
     prefix: "/workspaces",
     authService: options.authService,
@@ -117,11 +137,12 @@ const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
   await app.register(customersRoutes, { authService: options.authService, customersService: options.customersService });
   await app.register(customerImportsRoutes, { authService: options.authService, customerImportsService: options.customerImportsService });
   await app.register(invoicesRoutes, { authService: options.authService, invoicesService: options.invoicesService });
+  await app.register(recurringInvoiceRoutes, { authService: options.authService, repository: options.recurringInvoicesRepository });
   await app.register(invoiceImportsRoutes, { authService: options.authService, invoiceImportsService: options.invoiceImportsService });
   await app.register(receivablesRoutes, { authService: options.authService, receivablesService: options.receivablesService });
   await app.register(reconciliationRoutes, { authService: options.authService, reconciliationService: options.reconciliationService, reconciliationSettingsService: options.reconciliationSettingsService, schedulesRepository: options.schedulesRepository, notificationsService: notificationService, webhookPublisher });
   await app.register(financialOperationsRoutes, { authService: options.authService, financialOperationsService: options.financialOperationsService });
-  await app.register(exceptionsRoutes, { authService: options.authService, exceptionsService: options.exceptionsService, bulkExceptionsService: options.bulkExceptionsService, notificationsService: notificationService, webhookPublisher });
+  await app.register(exceptionsRoutes, { authService: options.authService, exceptionsService: options.exceptionsService, bulkExceptionsService: options.bulkExceptionsService, notificationsService: notificationService, webhookPublisher, evidenceService: options.exceptionEvidenceService, evidenceUploadLimiter: options.exceptionEvidenceUploadLimiter });
   await app.register(ledgerRoutes, { authService: options.authService, ledgerService: options.ledgerService });
   await app.register(reportsRoutes, { authService: options.authService, reportsService: options.reportsService, brandingService: options.brandingService, practiceService: options.practiceService });
   await app.register(accountantOperationsRoutes, { authService: options.authService, accountantOperationsService: options.accountantOperationsService });
@@ -130,6 +151,7 @@ const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
   await app.register(documentRequestsRoutes, {
     authService: options.authService,
     documentRequestsService: options.documentRequestsService,
+    rateLimiters: options.documentRequestsRateLimiters,
     notificationsService: notificationService,
     webhookPublisher,
   });

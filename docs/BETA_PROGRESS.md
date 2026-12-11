@@ -1,5 +1,23 @@
 # Ujumu Beta Progress
 
+## Current working-tree snapshot (2026-12-06)
+
+This section supersedes older dated progress statements below where they describe an earlier branch or test count.
+
+- Working branch: beta-build. Committed baseline: 77f6bb8 (feat: complete Ujumu accountant workflows and hardening). The current working tree contains preserved, uncommitted UI/design work plus the current reliability changes. Nothing has been committed, pushed, merged or deployed in this finalisation pass.
+- Authentication, public Bearer API and public document-request rate limits are now PostgreSQL-backed and shared across API instances. Counters use atomic upserts, cap growth at the configured limit plus one, and expired buckets are pruned in bounded batches. Login/registration also uses PostgreSQL-shared buckets; the in-memory hook is retained only for isolated no-database tests.
+- Recurring invoice templates now support monthly, quarterly and annual calendar-safe, idempotent DRAFT generation with explicit manual issue. Exception evidence has a separate private upload/retrieval/void workflow. Bank statements support exact one-to-one invoice/expense evidence links with manual confirmation, concurrency protection, audit and period locks.
+- Webhook events are now inserted in the source transaction for reconciliation completion (including aggregate unmatched exceptions), exception assignment, and document-request creation. Rollback integration tests verify the source transaction and outbox event fail together. This is a targeted set of atomic event paths, not a claim that every business mutation is universally wired to the outbox.
+- Recurring invoice templates are now implemented with monthly, quarterly and annual calendar-safe cadence, manual idempotent DRAFT generation, snapshot amounts/customer details, audit events and explicit manual issuance. DRAFT invoices are excluded from reconciliation, receivables, ledger/report totals, cash-flow inflows, reminders and PDF issue output; allocation/proposal acceptance rejects them. Migration 0033 is applied to the local development database.
+- Webhook delivery recovery now enforces the final-attempt cap: an expired final lease becomes terminal FAILED instead of being reclaimed forever. The overdue-document worker records an audit event after 20 failed attempts, including a process crash on the final lease.
+- Existing Band 1–5 accountant workflows remain implemented in development. Current working-tree verification on 2026-12-06: 501 automated tests passed across 128 test files with zero failures/skips (API 328, web 108, database 8, shared 41, reconciliation 16); typecheck, production build, Drizzle check, lint and diff checks passed. Browser smoke passed 21/21, API financial acceptance 18/18 and desktop/mobile browser acceptance each passed 19/19. Exact commands and logs are recorded in docs/QA/MASTER_QA_PLAN.md.
+- Still not implemented as complete product capabilities: branch entities/branch permissions/reporting; full general-purpose bank reconciliation beyond the one-to-one invoice/expense evidence MVP; logged-in client inbox; accounting-provider financial data sync; live Daraja C2B; OCR/advanced anomaly detection.
+- Still partial or awaiting real-world acceptance: recurring reconciliation worker operations; durable production volume/object storage, retention policy and backups for the new private local-file adapter; WhatsApp/email production delivery; authentic anonymised KRA/eTIMS formats and accountant UAT; provider-certified imports; production private storage/retention operations and full worker deployment.
+- External release gates remain: Safaricom approval and credentials/client consent, real KRA exports, real accountant UAT, provider credentials/approved templates/consent, production infrastructure and secret provisioning, offsite backup/monitoring, independent security assessment, remote CI on the release candidate, and pilot sign-off.
+
+Do not use older milestone numbers or historical test counts below as current release verification.
+
+
 - **Updated:** 2026-11-28
 - **Working branch:** `beta-build`
 - **Published baseline:** `main` at `70e650a`

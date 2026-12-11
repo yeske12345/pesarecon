@@ -17,3 +17,6 @@ export const bulkExceptionBody=z.discriminatedUnion("action",[
   z.object({action:z.literal("RESOLVE"),exceptionIds:bulkExceptionIds,note:z.string().trim().min(3).max(1000)}).strict(),
   z.object({action:z.literal("DISMISS"),exceptionIds:bulkExceptionIds,note:z.string().trim().min(3).max(1000)}).strict(),
 ]);
+
+export const exceptionEvidenceFileParams=z.object({businessId:uuid,exceptionId:uuid,fileId:uuid});
+export const voidExceptionEvidenceBody=z.object({reason:z.string().trim().min(3).max(1000)});

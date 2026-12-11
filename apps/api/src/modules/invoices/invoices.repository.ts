@@ -18,7 +18,7 @@ export function createPostgresInvoicesRepository(database: DatabaseClient): Invo
       i.import_row_id AS "importRowId", ib.id AS "sourceImportBatchId", ir.row_number AS "sourceRowNumber", ib.original_filename AS "sourceFilename",
       i.invoice_number AS "invoiceNumber", i.amount_due_minor::text AS "amountDueMinor", i.currency,
       i.issue_date::text AS "issueDate", i.due_date::text AS "dueDate", i.payment_reference AS "paymentReference",
-      i.description, CASE WHEN i.status = 'VOID' THEN 'VOID'
+      i.description, CASE WHEN i.status = 'VOID' THEN 'VOID' WHEN i.status = 'DRAFT' THEN 'DRAFT'
         WHEN COALESCE(balance.paid_minor, 0) >= i.amount_due_minor THEN 'PAID'
         WHEN COALESCE(balance.paid_minor, 0) > 0 THEN 'PARTIALLY_PAID' ELSE 'OPEN' END AS status,
       COALESCE(balance.paid_minor, 0)::text AS "paidMinor",
@@ -62,7 +62,7 @@ export function createPostgresInvoicesRepository(database: DatabaseClient): Invo
           i.import_row_id AS "importRowId", ib.id AS "sourceImportBatchId", ir.row_number AS "sourceRowNumber", ib.original_filename AS "sourceFilename",
           i.invoice_number AS "invoiceNumber", i.amount_due_minor::text AS "amountDueMinor", i.currency,
           i.issue_date::text AS "issueDate", i.due_date::text AS "dueDate", i.payment_reference AS "paymentReference",
-          i.description, CASE WHEN i.status = 'VOID' THEN 'VOID'
+          i.description, CASE WHEN i.status = 'VOID' THEN 'VOID' WHEN i.status = 'DRAFT' THEN 'DRAFT'
             WHEN COALESCE(balance.paid_minor, 0) >= i.amount_due_minor THEN 'PAID'
             WHEN COALESCE(balance.paid_minor, 0) > 0 THEN 'PARTIALLY_PAID' ELSE 'OPEN' END AS status,
           COALESCE(balance.paid_minor, 0)::text AS "paidMinor",
@@ -81,7 +81,7 @@ export function createPostgresInvoicesRepository(database: DatabaseClient): Invo
         ) balance ON TRUE
         WHERE i.business_id = ${businessId}
           AND (${filters.search ?? null}::text IS NULL OR i.invoice_number ILIKE ${`%${filters.search ?? ""}%`} OR COALESCE(c.name, i.customer_name, '') ILIKE ${`%${filters.search ?? ""}%`} OR COALESCE(i.customer_name, '') ILIKE ${`%${filters.search ?? ""}%`})
-          AND (${filters.status ?? null}::varchar IS NULL OR CASE WHEN i.status = 'VOID' THEN 'VOID'
+          AND (${filters.status ?? null}::varchar IS NULL OR CASE WHEN i.status = 'VOID' THEN 'VOID' WHEN i.status = 'DRAFT' THEN 'DRAFT'
             WHEN COALESCE(balance.paid_minor, 0) >= i.amount_due_minor THEN 'PAID'
             WHEN COALESCE(balance.paid_minor, 0) > 0 THEN 'PARTIALLY_PAID' ELSE 'OPEN' END = ${filters.status ?? null})
         ORDER BY i.issue_date DESC, i.invoice_number, i.id

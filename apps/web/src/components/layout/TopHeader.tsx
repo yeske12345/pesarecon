@@ -56,7 +56,7 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-[76px] shrink-0 items-center justify-between gap-4 border-b border-border/80 bg-background/95 px-4 shadow-[0_2px_12px_rgba(23,40,32,0.035)] backdrop-blur-md sm:px-6 xl:px-8">
+    <header className="ujumu-top-header sticky top-0 z-30 flex h-[76px] shrink-0 items-center justify-between gap-4 border-b border-border/80 bg-background/95 px-4 shadow-[0_2px_12px_rgba(23,40,32,0.035)] backdrop-blur-md sm:px-6 xl:px-8">
       <div className="relative z-10 flex min-w-0 items-center gap-3">
         <button
           type="button"

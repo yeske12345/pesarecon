@@ -1,5 +1,22 @@
 # Ujumu Product Roadmap
 
+## Current delivery snapshot (2026-12-06)
+
+The status below supersedes earlier dated baseline summaries in this document.
+
+**Delivered locally and covered by tests:** Bands 1–5 foundations; M-Pesa and invoice imports; customer/invoice and receivables workflows; evidence-based reconciliation; partial/split allocations and reversals; exceptions and audit; reports/exports; expenses, budgets and cash-flow estimates; eTIMS/bank import and evidence review; monthly-close tasks, practice matrix and period locks; upload-only client document requests; API-key/read-only API and webhook foundations; OAuth connection/health-check foundations.
+
+**Recurring invoices:** delivered locally as template-managed monthly, quarterly and annual instructions with manual idempotent draft generation and explicit issuance. They are not automatically issued or sent.
+
+**Additional delivery in this finalisation pass:** PostgreSQL-shared rate limiting for authentication, public API and public upload endpoints; atomic outbox writes for reconciliation completion/aggregate exceptions, exception assignment and document-request creation; webhook retry-cap recovery; auditable terminal failure for overdue-document notifications; monthly/quarterly/annual recurring-invoice templates with idempotent DRAFT generation; separate exception-evidence uploads; a unified private local-file storage adapter; one-to-one human-confirmed bank-to-invoice/expense evidence matching; and a durable reconciliation schedule worker with stale-run recovery and a supervised CLI entrypoint. See docs/QA/MASTER_QA_PLAN.md for the tests and exact boundaries.
+
+**Not complete:** branch entities and branch-level access/reporting; distinct exception evidence upload; general-purpose bank reconciliation; logged-in client inbox; accounting-provider financial record synchronisation; Daraja C2B; OCR/advanced anomaly detection.
+
+**Partial / external acceptance required:** production deployment/supervision for the implemented reconciliation schedule worker; production email/WhatsApp sending; eTIMS real-format validation; sales/purchase reconciliation with accountant UAT; tax discrepancy workflow (review flags only); client upload portal (not a logged-in workspace); bank evidence imports (not full bank reconciliation); provider OAuth and reference CSV exports (not financial sync).
+
+The current development tree is not a production release. Real customer data must remain out of scope until the external gates are completed. No commits, pushes, merges or deployments were made during the 2026-12-06 finalisation pass.
+
+
 **Updated:** 2026-11-30  
 **Working branch:** `beta-build`  
 **Purpose:** Consolidate the remaining controlled-beta work and the proposed product evolution into one executable backlog.
@@ -24,9 +41,11 @@ The local `beta-build` branch already contains:
 
 The last recorded full verification was 236 tests passing with zero skips, plus 19 browser smoke checks and an 18-check financial API acceptance journey. These are historical results, not a fresh release sign-off.
 
-## Remaining work, in priority order
+## Historical proposed backlog (2026-11-30, superseded by the current delivery snapshot above)
 
-### P0. Finish controlled-beta release hardening
+The following list is retained for context. Some items were subsequently delivered; use the dated current delivery snapshot above and MASTER_QA_PLAN.md for actual remaining work.
+
+### Historical P0. Finish controlled-beta release hardening
 
 1. Run a fresh full workspace verification on the current working tree.
 2. Extend browser E2E to submit and verify the complete financial journey: partial payments, split allocation, overpayment, exception resolution, imported reversal linking and allocation reversal.
@@ -88,7 +107,7 @@ These are proposed product capabilities, not claims about the current implementa
 2. **Customer account statements (Starter):** date-filtered statement of invoices, payments, credits/reversals and current balance, with PDF/CSV export.
 3. **WhatsApp-ready payment reminders (Starter):** generate a customer-specific message from the current outstanding balance and invoice details; copy/share only, no automated sending initially.
 4. **Expense register and receipt attachments (Starter):** record supplier, category, date, amount, notes and private receipt files. Keep expense tracking distinct from a full double-entry ledger.
-5. **Recurring invoices (Starter):** reusable invoice templates and idempotent scheduled draft generation; require review before sending.
+5. **Recurring invoice automation (future):** optional background draft preparation, due-date reminders and workflow automation. The current development build supports manual idempotent draft generation and explicit issue action; automatic issuing/sending is not part of the product.
 6. **Recurring expense templates (Starter):** prepare repeating expense entries for review, never silently post accounting entries.
 7. **Budgets and spending categories (Professional):** monthly category limits with actual-versus-budget summaries, based on recorded expenses.
 8. **Cash-flow calendar (Professional):** timeline of invoice due dates, expected collections and manually entered upcoming bills; label projections as estimates.

@@ -7,7 +7,7 @@
 - Passwords are scrypt-hashed; opaque session tokens are stored as hashes.
 - Session cookies are HttpOnly and SameSite=Lax, and are Secure when `NODE_ENV=production`.
 - All state-changing API requests check Fetch Metadata and exact Origin/Host/Protocol when an Origin header is present; auth endpoints also have per-IP rate limits. Non-browser clients may omit Origin. SameSite=Lax session cookies provide a second browser CSRF layer.
-- The auth rate limiter is in-process. Run one API instance only until a shared limiter/store is implemented. `TRUST_PROXY` is false by default; production accepts only explicit trusted proxy IP/CIDR entries, not blanket `true`.
+- Authentication login/registration, public Bearer API and public document-request portal rate limits use atomic PostgreSQL-backed buckets shared across API instances. The in-memory auth limiter is retained only for isolated no-database unit tests. `TRUST_PROXY` is false by default; production accepts only explicit trusted proxy IP/CIDR entries, not blanket `true`.
 - Workspace, business and financial queries are scoped to authenticated membership. Cross-business and cross-workspace tests cover key paths.
 - Allocation and reversal writes use PostgreSQL transactions, row locks, integer minor units, idempotency keys and append-only reversal records.
 - Uploads use generated storage names, private directories/files (0700/0600), file-size/row/column limits and content parsing. Storage paths are not returned to clients.
@@ -23,8 +23,8 @@ Do not deploy until all items below are checked:
 - [ ] TLS at the public edge and HTTPS-only access. Verify Secure session cookies in a real browser.
 - [ ] Keep `TRUST_PROXY=false` unless the API is behind a reverse proxy; then configure only that proxy’s exact IP/CIDR addresses. Never use blanket `TRUST_PROXY=true` on a production API.
 - [ ] Frontend and API served from the same site/origin, or a separately reviewed CSRF/CORS design. Do not weaken the exact-origin guard to make cross-origin requests work.
-- [ ] One API instance only while the rate limiter is in-process.
-- [ ] Persistent private upload storage mounted outside the public web root. Restrict access to the API service account.
+- [ ] Verify proxy configuration and database pool capacity for the expected API replica count. Authentication, public API and public document-request rate limits are PostgreSQL-shared.
+- [ ] Persistent private upload storage mounted outside the public web root. Restrict access to the API service account. Current file handling is private local filesystem storage, not an object-storage adapter; backup and retention automation remain operator responsibilities.
 - [ ] Database network access restricted to the API and approved operators. Least-privilege database credentials.
 - [ ] No real pilot files in the public repository, test fixtures, browser storage or application logs.
 - [ ] Confirm data-retention, client consent, processor terms, incident contact and deletion procedure with the pilot operator.
@@ -88,7 +88,7 @@ A code-level security pass was completed as part of beta hardening. It verified 
 - **Registration policy resolved:** production signup now requires an unexpired, unrevoked, unused invitation whose email matches the registration email. The API hashes the presented token and checks the invitation record before creating the account. The browser registration form carries the invitation code from the invite link, and the authenticated invitation-acceptance step still grants workspace membership after sign-in. Development registration remains available only to support local development and demo seeding.
 - Verification: production registration rejects a missing token and an email mismatch, and accepts a valid email-bound invitation. PostgreSQL integration verifies that an invitation validates before acceptance, does not validate for another email, and is no longer valid after acceptance. The API suite passed 202 tests across 46 files; the browser auth-flow test passed both scenarios. API/web typechecks, API build, web production build and `pnpm db:check` passed. Vite emitted only dependency annotation warnings from Zod; the production build completed successfully.
 - Final workspace regression on 2026-12-05: **336 tests passed across 84 test files** (35 reconciliation, 16 shared, 75 web, 8 database, 202 API), with PostgreSQL-backed API integration tests enabled. All workspace typechecks, production builds and `pnpm db:check` passed. The full suite includes the new database-fixture storage-reference regression and production invitation guard tests.
-- This was a focused source/configuration review with regression tests, not a full audit of every route, dynamic security scan, independent penetration test, or review of a deployed production network. The in-process rate limiter still requires a single API instance.
+- This was a focused source/configuration review with regression tests, not a full audit of every route, dynamic security scan, independent penetration test, or review of a deployed production network. Authentication login/registration, public API and public document-request limits are PostgreSQL-shared across API instances.
 
 ## First-owner bootstrap procedure (2026-12-05)
 
@@ -136,6 +136,18 @@ A code-level security pass was completed as part of beta hardening. It verified 
 - Resolved the actual API upload directory as `apps/api/var/uploads` (the API process runs with `apps/api` as its working directory). Its directory mode was `0700`; all 87 file-backed originals had mode `0600`. Archived and extracted the directory in a private temporary location; all 87 file SHA-256 checksums matched and directory/file permissions were preserved.
 - **Import-storage reconciliation resolved:** the final database contained 89 import batches, with 87 real uploaded originals and two legacy database-only fixture references. The two exceptions (`s.csv` and `s2.csv`) came from `financial-operations.integration.test.ts`, which inserted completed batches directly into PostgreSQL with empty raw-row JSON and synthetic placeholder hashes; it never created original files. Their references have been changed to explicit `db-fixture://legacy-financial-operations/...` markers, with an audit event for each classification. The integration test now uses the same non-file marker for all SQL-only import fixtures. No transaction, allocation, invoice balance or original file was fabricated or deleted. All 87 genuine file-backed originals were present and restored with matching SHA-256 checksums and permissions.
 - Removed the temporary restore database, dump, archive and extracted copy after verification. The restore rehearsal did not change live financial records or upload bytes; a separate, audited correction only reclassified the two database-only test-fixture storage references described above. The measured local dump/restore/verification cycle took **2 seconds** on this development machine; this is not a production recovery-time objective. No offsite backup provider or scheduled backup job has been configured.
+
+## Password recovery
+
+Password reset is delivered through Resend. Configure `RESEND_API_KEY`,
+`PASSWORD_RESET_FROM_EMAIL` (a sender on a verified Resend domain), and
+`APP_PUBLIC_URL` before enabling self-service recovery. In production,
+`APP_PUBLIC_URL` must use HTTPS. The application stores only SHA-256 hashes
+of 256-bit reset tokens, expires links after 30 minutes, invalidates older
+links when a new one is issued, consumes each link once, and revokes all
+sessions after a successful password change. Forgot-password responses do
+not disclose whether an email address is registered. If mail configuration is
+missing, the endpoint fails closed without looking up the supplied address.
 
 ## Migration and application rollback
 

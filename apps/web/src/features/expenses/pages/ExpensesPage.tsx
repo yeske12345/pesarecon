@@ -31,15 +31,15 @@ export function ExpensesPage() {
   if (!selectedBusinessId) return <BusinessRequiredState title="Add a client business to track expenses" description="Expenses, budgets and recurring bills belong to a specific client business." />;
 
   return (
-    <div className="space-y-6">
+    <div className="ujumu-redesign space-y-6">
       <PageHeader
         title="Expenses"
         description={`Expense register, monthly budgets, recurring bills and expected cash flow for ${selectedBusiness.name}. All figures are in Kenyan shillings.`}
         badge={<Badge variant="success"><Banknote className="h-3 w-3" />Live workspace data</Badge>}
       />
 
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
+      <Tabs value={tab} onValueChange={setTab} className="space-y-4">
+        <TabsList className="uj-tabs">
           <TabsTrigger value="register">Register</TabsTrigger>
           <TabsTrigger value="budgets">Budgets</TabsTrigger>
           <TabsTrigger value="recurring">Recurring expenses</TabsTrigger>

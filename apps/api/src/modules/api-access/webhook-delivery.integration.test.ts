@@ -51,6 +51,17 @@ describeWithDatabase("webhook outbox PostgreSQL integration", () => {
           (SELECT count(*)::int FROM webhook_deliveries WHERE business_id=${businessId}) AS deliveries`;
       expect(counts).toEqual({ events: 1, deliveries: 1 });
 
+      // A caller-owned transaction must roll its webhook outbox event back with the source operation.
+      const rolledBackEvent = { ...event, dedupeKey: "rollback:" + suffix };
+      await expect(database.sql.begin(async (tx) => {
+        await publisher.publish(rolledBackEvent, tx);
+        throw new Error("ROLLBACK_OUTBOX_TEST");
+      })).rejects.toThrow("ROLLBACK_OUTBOX_TEST");
+      const [rolledBackCount] = await database.sql<{ count: number }[]>`
+        SELECT count(*)::int AS count FROM webhook_events
+        WHERE business_id=${businessId} AND dedupe_key=${rolledBackEvent.dedupeKey}`;
+      expect(rolledBackCount?.count).toBe(0);
+
       let clock = new Date(Date.now() + 5_000);
       const secrets: string[] = [];
       const worker = createWebhookDeliveryWorker(database, {
@@ -88,6 +99,45 @@ describeWithDatabase("webhook outbox PostgreSQL integration", () => {
         SELECT status,attempts,response_status AS "responseStatus" FROM webhook_deliveries
         WHERE business_id=${businessId} ORDER BY created_at DESC,id DESC LIMIT 1`;
       expect(successfulDelivery).toMatchObject({ status: "DELIVERED", attempts: 1, responseStatus: 204 });
+
+      const leaseWorker = createWebhookDeliveryWorker(database, {
+        workerId: "lease-worker-" + suffix, encryptionKey, timeoutMs: 1_000, maxAttempts: 2,
+        leaseTimeoutMs: 60_000,
+        now: () => clock,
+        sendDelivery: async () => ({ status: 204, durationMs: 3 }),
+      });
+
+      const exhaustedLeaseEvent = { ...event, dedupeKey: "lease-exhausted:" + suffix };
+      await publisher.publish(exhaustedLeaseEvent);
+      await database.sql`
+        UPDATE webhook_deliveries
+        SET status='DELIVERING',attempts=2,locked_at=now()-interval '10 minutes',locked_by='crashed-worker'
+        WHERE business_id=${businessId}
+          AND webhook_event_id=(SELECT id FROM webhook_events WHERE business_id=${businessId} AND dedupe_key=${exhaustedLeaseEvent.dedupeKey})`;
+      await expect(leaseWorker.runBatch()).resolves.toBe(0);
+      const [exhaustedLease] = await database.sql<{status:string;attempts:number;errorCode:string|null}[]>`
+        SELECT status,attempts,error_code AS "errorCode" FROM webhook_deliveries
+        WHERE business_id=${businessId}
+          AND webhook_event_id=(SELECT id FROM webhook_events WHERE business_id=${businessId} AND dedupe_key=${exhaustedLeaseEvent.dedupeKey})`;
+      expect(exhaustedLease).toMatchObject({
+        status: "FAILED",
+        attempts: 2,
+        errorCode: "LEASE_EXPIRED_MAX_ATTEMPTS",
+      });
+
+      const recoverableLeaseEvent = { ...event, dedupeKey: "lease-recoverable:" + suffix };
+      await publisher.publish(recoverableLeaseEvent);
+      await database.sql`
+        UPDATE webhook_deliveries
+        SET status='DELIVERING',attempts=1,locked_at=now()-interval '10 minutes',locked_by='crashed-worker'
+        WHERE business_id=${businessId}
+          AND webhook_event_id=(SELECT id FROM webhook_events WHERE business_id=${businessId} AND dedupe_key=${recoverableLeaseEvent.dedupeKey})`;
+      await expect(leaseWorker.runBatch()).resolves.toBe(1);
+      const [recoveredLease] = await database.sql<{status:string;attempts:number}[]>`
+        SELECT status,attempts FROM webhook_deliveries
+        WHERE business_id=${businessId}
+          AND webhook_event_id=(SELECT id FROM webhook_events WHERE business_id=${businessId} AND dedupe_key=${recoverableLeaseEvent.dedupeKey})`;
+      expect(recoveredLease).toMatchObject({ status: "DELIVERED", attempts: 2 });
     } finally {
       if (businessId) {
         await database.sql`DELETE FROM webhook_deliveries WHERE business_id=${businessId}`;

@@ -4,6 +4,8 @@ import { loadEnv } from "../../config/env.js";
 import type { AuthService } from "../auth/auth.service.js";
 import { SESSION_COOKIE_NAME } from "../auth/cookies.js";
 import type { ExceptionsService, ExceptionView } from "./exceptions.service.js";
+import type { ExceptionEvidenceService } from "./exception-evidence.service.js";
+import type { ExceptionEvidenceSummary } from "./exception-evidence.repository.js";
 
 const env=loadEnv({NODE_ENV:"test",LOG_LEVEL:"silent"});
 const businessId="11111111-1111-4111-8111-111111111111";
@@ -24,7 +26,24 @@ async function setup(){
     async authenticateSession(token){if(["owner","viewer","outsider"].includes(token))return {userId:token,sessionId:"session-"+token};throw new Error("Invalid session");},
     async logout(){},async getCurrentUser(){throw new Error("Not used");},
   };
-  return {app:await buildApp({env,logger:false,authService,exceptionsService:service}),service};
+  const evidence:ExceptionEvidenceSummary={
+    id:"55555555-5555-4555-8555-555555555555",businessId,exceptionId,
+    fileName:"statement.pdf",contentType:"application/pdf",fileHash:"a".repeat(64),sizeBytes:24,
+    uploadedBy:"owner",createdAt:new Date("2026-12-06T10:00:00.000Z"),
+    voidedAt:null,voidedBy:null,voidReason:null,
+  };
+  const evidenceService:ExceptionEvidenceService={
+    list:vi.fn(async (_businessId,_exceptionId,userId)=>userId==="outsider"?[]:[evidence]),
+    upload:vi.fn(async (input)=>input.userId==="viewer"?evidence:evidence),
+    getFile:vi.fn(async ()=>({buffer:Buffer.from("%PDF-1.7\nfixture"),fileName:"statement.pdf",contentType:"application/pdf",sizeBytes:16})),
+    voidFile:vi.fn(async (input)=>({...evidence,voidedAt:new Date(),voidedBy:input.userId,voidReason:input.reason})),
+  };
+  const app=await buildApp({
+    env,logger:false,authService,exceptionsService:service,
+    exceptionEvidenceService:evidenceService,
+    exceptionEvidenceUploadLimiter:{async check(){return {allowed:true,remaining:19,retryAfterSeconds:60};}},
+  });
+  return {app,service,evidenceService};
 }
 describe("exception routes",()=>{
   it("lists business-scoped exceptions with validated filters",async()=>{
@@ -48,6 +67,43 @@ describe("exception routes",()=>{
       expect(service.resolve).toHaveBeenCalled();
     }finally{await app.close();}
   });
+  it("lists, uploads, downloads and soft-voids exception-specific evidence",async()=>{
+    const {app,evidenceService}=await setup();
+    try{
+      const list=await app.inject({method:"GET",url:`/api/v1/businesses/${businessId}/exceptions/${exceptionId}/evidence`,headers:{cookie:`${SESSION_COOKIE_NAME}=owner`}});
+      expect(list.statusCode).toBe(200);
+      expect(list.json().data.evidence[0]).toMatchObject({fileName:"statement.pdf",contentType:"application/pdf"});
+
+      const boundary="----ujumu-exception-evidence";
+      const payload=Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="statement.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.7\nfixture\r\n--${boundary}--\r\n`);
+      const uploaded=await app.inject({
+        method:"POST",url:`/api/v1/businesses/${businessId}/exceptions/${exceptionId}/evidence`,
+        headers:{cookie:`${SESSION_COOKIE_NAME}=owner`,"content-type":`multipart/form-data; boundary=${boundary}`},
+        payload,
+      });
+      expect(uploaded.statusCode).toBe(201);
+      expect(evidenceService.upload).toHaveBeenCalledWith(expect.objectContaining({
+        businessId,exceptionId,userId:"owner",filename:"statement.pdf",mimetype:"application/pdf",
+      }));
+
+      const downloaded=await app.inject({
+        method:"GET",url:`/api/v1/businesses/${businessId}/exceptions/${exceptionId}/evidence/55555555-5555-4555-8555-555555555555`,
+        headers:{cookie:`${SESSION_COOKIE_NAME}=owner`},
+      });
+      expect(downloaded.statusCode).toBe(200);
+      expect(downloaded.headers["cache-control"]).toBe("private, no-store");
+      expect(downloaded.headers["x-content-type-options"]).toBe("nosniff");
+      expect(downloaded.headers["content-disposition"]).toContain("statement.pdf");
+
+      const voided=await app.inject({
+        method:"POST",url:`/api/v1/businesses/${businessId}/exceptions/${exceptionId}/evidence/55555555-5555-4555-8555-555555555555/void`,
+        headers:{cookie:`${SESSION_COOKIE_NAME}=owner`},payload:{reason:"Wrong statement period, retain original for audit."},
+      });
+      expect(voided.statusCode).toBe(200);
+      expect(voided.json().data.evidence).toMatchObject({voidedBy:"owner",voidReason:"Wrong statement period, retain original for audit."});
+    }finally{await app.close();}
+  });
+
   it("rejects unauthenticated requests, invalid filters and inaccessible business updates",async()=>{
     const {app}=await setup();
     try{

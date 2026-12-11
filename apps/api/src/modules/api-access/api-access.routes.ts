@@ -3,7 +3,7 @@ import type { DatabaseClient } from "@ujumu/database";
 import { PUBLIC_API_SCOPES, type PublicApiScope, RateLimitedError, ServiceUnavailableError, ValidationError } from "@ujumu/shared";
 import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { createRateLimiter } from "../../lib/rate-limit.js";
+import { createPostgresRateLimiter } from "../../lib/rate-limit.js";
 import { createAuthenticateHook } from "../../plugins/authenticate.js";
 import { UnauthorizedError } from "../auth/auth.errors.js";
 import type { AuthService } from "../auth/auth.service.js";
@@ -52,13 +52,13 @@ export const apiKeyManagementRoutes:FastifyPluginAsync<{authService?:AuthService
 };
 export const publicApiRoutes:FastifyPluginAsync=async app=>{
  const getDb=()=>{if(!app.db)throw new ServiceUnavailableError("Database connection is not configured.");return app.db as DatabaseClient;};
- const limiter=createRateLimiter({limit:app.config.PUBLIC_API_RATE_LIMIT_PER_MINUTE,windowMs:60000});
+ const limiter=createPostgresRateLimiter({getDb,namespace:"public_api",limit:app.config.PUBLIC_API_RATE_LIMIT_PER_MINUTE,windowMs:60000});
  async function authorize(req:FastifyRequest,businessId:string,scope:PublicApiScope){
   const h=req.headers.authorization;const m=typeof h==="string"?/^Bearer (uj_live_[A-Za-z0-9_-]{40,})$/.exec(h):null;if(!m)throw new UnauthorizedError("A valid API key is required.");
   const [k]=await getDb().sql`SELECT id,workspace_id AS "workspaceId",scopes FROM api_keys WHERE secret_hash=${hash(m[1]!)} AND status='ACTIVE' AND (expires_at IS NULL OR expires_at>now()) LIMIT 1`;
   if(!k)throw new UnauthorizedError("A valid API key is required.");if(!(k.scopes as string[]).includes(scope))throw new UnauthorizedError("The API key does not include the required scope.");
   const [allow]=await getDb().sql`SELECT 1 FROM api_key_businesses WHERE api_key_id=${k.id} AND workspace_id=${k.workspaceId} AND business_id=${businessId} LIMIT 1`;if(!allow)throw new UnauthorizedError("The API key does not have access to this business.");
-  const r=limiter.check(k.id);if(!r.allowed)throw new RateLimitedError("Public API rate limit exceeded.");
+  const r=await limiter.check(`tenant:${k.workspaceId}:key:${k.id}`);if(!r.allowed)throw new RateLimitedError("Public API rate limit exceeded.");
   void getDb().sql`UPDATE api_keys SET last_used_at=now(),updated_at=now() WHERE id=${k.id}`.catch(()=>undefined);
   const [b]=await getDb().sql`SELECT id FROM businesses WHERE id=${businessId} AND workspace_id=${k.workspaceId} AND is_active=true LIMIT 1`;if(!b)throw new UnauthorizedError("A valid API key is required.");
   return k;

@@ -9,8 +9,8 @@ import { Search } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
 import { BusinessRequiredState, EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { TransactionStatusBadge } from "@/components/common/StatusBadge";
+import { UjumuPanel, UjumuPill, UjumuToolbar } from "@/components/design/ujumu";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -101,64 +101,62 @@ export function TransactionsPage() {
   const canManage = selectedBusiness.accessRole !== "VIEWER";
 
   return (
-    <div className="space-y-6">
+    <div className="ujumu-redesign space-y-6">
       <PageHeader
         title="M-Pesa Transactions"
         description={`Incoming payments, withdrawals and reversals for ${selectedBusiness.name}`}
         badge={<Badge variant="neutral">Live Ledger</Badge>}
       />
 
-      <Card>
-        <CardContent className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-6">
-          <div className="relative min-w-0 xl:col-span-2">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              aria-label="Search transactions by receipt, payer, or reference"
-              placeholder="Search receipt code, payer, or reference..."
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              className="pl-9"
-            />
-          </div>
+      <UjumuToolbar className="items-end">
+        <div className="relative min-w-0 flex-[2_1_20rem]">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            aria-label="Search transactions by receipt, payer, or reference"
+            placeholder="Search receipt code, payer, or reference..."
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+            className="pl-9"
+          />
+        </div>
 
-          <div className="min-w-0">
-            <Select
-              value={statusFilter}
-              onValueChange={(value) => {
-                setStatusFilter(value as TransactionReconciliationStatus | "ALL");
-                setPage(1);
-              }}
-            >
-              <SelectTrigger aria-label="Filter by match status">
-                <SelectValue placeholder="All statuses" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All Statuses</SelectItem>
-                {TRANSACTION_RECONCILIATION_STATUSES.map((status) => (
-                  <SelectItem key={status} value={status}>
-                    {transactionStatusLabels[status]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <label className="grid min-w-0 gap-1 text-xs font-medium">From date
-            <Input type="date" value={fromDate} onChange={(event) => { setFromDate(event.target.value); setPage(1); }} />
-          </label>
-          <label className="grid min-w-0 gap-1 text-xs font-medium">To date
-            <Input type="date" value={toDate} onChange={(event) => { setToDate(event.target.value); setPage(1); }} />
-          </label>
-          <label className="grid min-w-0 gap-1 text-xs font-medium">Minimum (KES)
-            <Input type="number" min="0" step="0.01" inputMode="decimal" placeholder="0.00" value={minAmount} onChange={(event) => { setMinAmount(event.target.value); setPage(1); }} />
-          </label>
-          <label className="grid min-w-0 gap-1 text-xs font-medium">Maximum (KES)
-            <Input type="number" min="0" step="0.01" inputMode="decimal" placeholder="No limit" value={maxAmount} onChange={(event) => { setMaxAmount(event.target.value); setPage(1); }} />
-          </label>
-        </CardContent>
-      </Card>
+        <div className="min-w-0 flex-[1_1_10rem]">
+          <Select
+            value={statusFilter}
+            onValueChange={(value) => {
+              setStatusFilter(value as TransactionReconciliationStatus | "ALL");
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label="Filter by match status">
+              <SelectValue placeholder="All statuses" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">All Statuses</SelectItem>
+              {TRANSACTION_RECONCILIATION_STATUSES.map((status) => (
+                <SelectItem key={status} value={status}>
+                  {transactionStatusLabels[status]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <label className="grid min-w-0 flex-[1_1_9rem] gap-1 text-[11px] font-medium text-muted-foreground">From date
+          <Input type="date" value={fromDate} onChange={(event) => { setFromDate(event.target.value); setPage(1); }} />
+        </label>
+        <label className="grid min-w-0 flex-[1_1_9rem] gap-1 text-[11px] font-medium text-muted-foreground">To date
+          <Input type="date" value={toDate} onChange={(event) => { setToDate(event.target.value); setPage(1); }} />
+        </label>
+        <label className="grid min-w-0 flex-[1_1_8rem] gap-1 text-[11px] font-medium text-muted-foreground">Minimum (KES)
+          <Input type="number" min="0" step="0.01" inputMode="decimal" placeholder="0.00" value={minAmount} onChange={(event) => { setMinAmount(event.target.value); setPage(1); }} />
+        </label>
+        <label className="grid min-w-0 flex-[1_1_8rem] gap-1 text-[11px] font-medium text-muted-foreground">Maximum (KES)
+          <Input type="number" min="0" step="0.01" inputMode="decimal" placeholder="No limit" value={maxAmount} onChange={(event) => { setMaxAmount(event.target.value); setPage(1); }} />
+        </label>
+      </UjumuToolbar>
       {(amountRangeInvalid || dateRangeInvalid) && <p role="alert" className="text-sm text-destructive">{dateRangeInvalid ? "The end date must be on or after the start date." : "Enter valid KES amounts with up to two decimal places, and ensure the maximum is not below the minimum."}</p>}
 
       {isBusinessLoading ? (
@@ -177,9 +175,19 @@ export function TransactionsPage() {
           description="Adjust your search, status, date or amount filters, or import a statement for this business."
         />
       ) : (
-        <Card>
-          <CardContent className="p-0">
-            <Table>
+        <UjumuPanel flush>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-5 py-4">
+            <div>
+              <p className="uj-eyebrow">Transaction ledger</p>
+              <h2 className="text-sm font-semibold tracking-tight text-foreground">Receipts, withdrawals and reversals</h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <UjumuPill tone="info">{transactions.total.toLocaleString()} transactions</UjumuPill>
+              <UjumuPill tone="neutral">Page {transactions.page} of {Math.max(1, Math.ceil(transactions.total / transactions.pageSize))}</UjumuPill>
+            </div>
+          </div>
+          <div className="uj-table-wrap">
+            <Table scrollable={false} className="uj-table">
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-14 text-right">No.</TableHead>
@@ -199,7 +207,7 @@ export function TransactionsPage() {
                 {transactions.items.map((tx, index) => (
                   <TableRow key={tx.id}>
                     <TableCell className="w-14 text-right font-mono text-[11px] tabular-nums text-muted-foreground">{((transactions.page - 1) * transactions.pageSize) + index + 1}</TableCell>
-                    <TableCell>
+                    <TableCell className="uj-nowrap">
                       <div className="font-financial text-xs font-semibold text-foreground">
                         {tx.receiptCode}
                       </div>
@@ -210,10 +218,10 @@ export function TransactionsPage() {
                     <TableCell>
                       <Badge variant="neutral">{transactionTypeLabel(tx.transactionType, tx.direction)}</Badge>
                     </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
+                    <TableCell className="uj-nowrap text-xs text-muted-foreground">
                       {tx.accountLabel}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="uj-nowrap">
                       <div className="text-sm font-medium text-foreground">{tx.payerName}</div>
                       <div className="font-financial text-[11px] text-muted-foreground">
                         {tx.payerPhoneMasked}
@@ -222,14 +230,14 @@ export function TransactionsPage() {
                     <TableCell className="font-financial text-xs text-muted-foreground">
                       {tx.reference ?? "—"}
                     </TableCell>
-                    <TableCell className="text-right font-financial text-xs font-semibold">
+                    <TableCell className="uj-amount text-xs font-semibold">
                       {formatMoneyMinorUnits(
                         tx.direction === "DEBIT"
                           ? -minorUnitsFromJson(tx.amountMinor)
                           : tx.amountMinor
                       )}
                     </TableCell>
-                    <TableCell className="text-right font-financial text-xs text-muted-foreground">
+                    <TableCell className="uj-amount text-xs text-muted-foreground">
                       {formatMoneyMinorUnits(tx.unallocatedMinor)}
                     </TableCell>
                     <TableCell>
@@ -251,15 +259,15 @@ export function TransactionsPage() {
                 ))}
               </TableBody>
             </Table>
-          </CardContent>
-          <div className="flex flex-col gap-3 border-t border-border/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          </div>
+          <div className="flex flex-col gap-3 border-t border-border/60 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-muted-foreground">{transactions.total.toLocaleString()} transactions · Page {transactions.page} of {Math.max(1, Math.ceil(transactions.total / transactions.pageSize))}</p>
             <div className="flex gap-2">
               <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</Button>
               <Button variant="outline" size="sm" disabled={page >= Math.ceil(transactions.total / transactions.pageSize)} onClick={() => setPage((value) => value + 1)}>Next</Button>
             </div>
           </div>
-        </Card>
+        </UjumuPanel>
       )}
       <ManualAllocationDialog
         open={Boolean(allocationTransaction)}

@@ -4,9 +4,9 @@ import { Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, ChartNoAxesCombi
 import { Link } from "react-router-dom";
 import { PageHeader } from "@/components/common/PageHeader";
 import { BusinessRequiredState, ErrorState, LoadingState } from "@/components/common/StateViews";
+import { UjumuEmpty, UjumuMetric, UjumuPanel, UjumuPanelHeader, UjumuPill } from "@/components/design/ujumu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useBusinessContext } from "@/hooks/use-business-context";
 import { useDashboardSummary } from "@/features/dashboard/hooks/use-dashboard-summary";
 
@@ -15,8 +15,7 @@ function percent(value: number) { return `${(value / 100).toFixed(1)}%`; }
 function ratio(value: bigint, total: bigint) { return total > 0n ? Math.min(100, Number(value * 10000n / total) / 100) : 0; }
 
 function Metric({ label, value, note, icon: Icon, tone = "default" }: { label: string; value: string; note: string; icon: typeof Wallet; tone?: "default" | "good" | "warning" }) {
-  const iconTone = tone === "good" ? "text-emerald-600 bg-emerald-500/10" : tone === "warning" ? "text-amber-600 bg-amber-500/10" : "text-muted-foreground bg-muted";
-  return <Card className="ujumu-card overflow-hidden"><CardContent className="flex items-start justify-between gap-3 p-5"><div className="min-w-0"><p className="text-xs font-medium text-muted-foreground">{label}</p><p className="mt-2 truncate text-[22px] font-semibold tracking-tight tabular-nums">{value}</p><p className="mt-1 text-[11px] text-muted-foreground">{note}</p></div><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${iconTone}`}><Icon className="h-[17px] w-[17px]" /></span></CardContent></Card>;
+  return <UjumuMetric label={label} value={value} helper={note} icon={<Icon />} tone={tone === "good" ? "success" : tone === "warning" ? "review" : "neutral"} />;
 }
 
 function DistributionRow({ label, value, total, color, formatted }: { label: string; value: bigint; total: bigint; color: string; formatted: string }) {
@@ -43,7 +42,7 @@ export function InsightsPage() {
     return [...counts.entries()].sort((a, b) => b[1] - a[1]);
   }, [data]);
 
-  return <div className="space-y-6">
+  return <div className="ujumu-redesign space-y-6">
     <PageHeader title="Financial Insights" description={`A visual view of collections, outstanding balances and reconciliation health for ${selectedBusiness.name}.`} badge={<Badge variant="neutral">Live data</Badge>} actions={<Button asChild variant="outline" size="sm"><Link to="/reports">Open reports</Link></Button>} />
     {isBusinessLoading ? <LoadingState label="Loading client businesses..." /> : isUnavailable ? <ErrorState title="Unable to load client businesses" description="The business directory could not be retrieved. No demonstration records are substituted." onRetry={retryBusinessDirectory} /> : !selectedBusinessId ? <BusinessRequiredState title="Add a client business to view insights" description="Insights are calculated from the selected client's invoices, M-Pesa transactions and reconciliation records." /> : isPending ? <LoadingState label="Calculating financial insights..." /> : isError || !data ? <ErrorState onRetry={() => void refetch()} /> : <>
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Financial overview">
@@ -54,9 +53,9 @@ export function InsightsPage() {
       </section>
 
       <section className="grid gap-4 xl:grid-cols-[1.15fr_0.85fr]">
-        <Card className="ujumu-card overflow-hidden">
-          <CardHeader><div className="flex items-center justify-between gap-3"><div><CardTitle>Payment allocation map</CardTitle><CardDescription>Where imported payment value sits in the reconciliation process.</CardDescription></div><ChartNoAxesCombined className="h-5 w-5 text-muted-foreground" /></div></CardHeader>
-          <CardContent className="space-y-5">
+        <UjumuPanel>
+          <UjumuPanelHeader icon={<ChartNoAxesCombined />} title="Payment allocation map" description="Where imported payment value sits in the reconciliation process." />
+          <div className="space-y-5 p-5 pt-4">
             {(() => {
               const matched = amount(data.summary.matchedMinor);
               const unmatched = amount(data.summary.unmatchedMinor);
@@ -80,12 +79,12 @@ export function InsightsPage() {
                 <p className="text-[11px] text-muted-foreground">Value distribution from the live reconciliation summary. Reversed amounts are shown separately from matched and unmatched value.</p>
               </>;
             })()}
-          </CardContent>
-        </Card>
+          </div>
+        </UjumuPanel>
 
-        <Card className="ujumu-card">
-          <CardHeader><CardTitle>Receivables snapshot</CardTitle><CardDescription>What remains to be collected from customers.</CardDescription></CardHeader>
-          <CardContent className="space-y-5">
+        <UjumuPanel>
+          <UjumuPanelHeader icon={<CircleDollarSign />} title="Receivables snapshot" description="What remains to be collected from customers." />
+          <div className="space-y-5 p-5 pt-4">
             <div className="rounded-xl bg-muted/60 p-4"><p className="text-[11px] font-medium text-muted-foreground">Outstanding invoice value</p><p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">{formatMoneyMinorUnits(data.summary.outstandingInvoicesMinor)}</p><div className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground"><span className="h-2 w-2 rounded-full bg-amber-500" />Still due across open invoices</div></div>
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-xl border border-border/70 p-3"><p className="text-[11px] text-muted-foreground">Partially paid</p><p className="mt-1 text-2xl font-semibold tabular-nums">{data.summary.partialInvoicesCount}</p><p className="text-[10px] text-muted-foreground">invoices</p></div>
@@ -93,14 +92,14 @@ export function InsightsPage() {
             </div>
             <div className="flex items-start gap-2 rounded-lg border border-border/70 p-3"><CircleDollarSign className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /><p className="text-xs leading-relaxed text-muted-foreground">Outstanding balances remain attached to their invoices until further payments are allocated.</p></div>
             <Button asChild variant="outline" size="sm" className="w-full"><Link to="/invoices">View invoices <ArrowDownRight className="h-3.5 w-3.5" /></Link></Button>
-          </CardContent>
-        </Card>
+          </div>
+        </UjumuPanel>
       </section>
 
       <section className="grid gap-4 xl:grid-cols-2">
-        <Card className="ujumu-card">
-          <CardHeader><CardTitle>Reconciliation pipeline</CardTitle><CardDescription>How the imported payment value is distributed across outcomes.</CardDescription></CardHeader>
-          <CardContent className="space-y-4">
+        <UjumuPanel>
+          <UjumuPanelHeader icon={<GitBranch />} title="Reconciliation pipeline" description="How the imported payment value is distributed across outcomes." />
+          <div className="space-y-4 p-5 pt-4">
             <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
               <div className="rounded-xl border border-border/70 bg-muted/40 p-3 text-center"><GitBranch className="mx-auto h-4 w-4 text-muted-foreground" /><p className="mt-2 text-lg font-semibold tabular-nums">{formatMoneyMinorUnits(data.summary.totalImportedMinor)}</p><p className="mt-1 text-[10px] text-muted-foreground">Imported</p></div>
               <ArrowDownRight className="hidden h-4 w-4 rotate-[-45deg] text-muted-foreground sm:block" />
@@ -110,41 +109,41 @@ export function InsightsPage() {
             </div>
             <div className="space-y-2"><DistributionRow label="Matched" value={amount(data.summary.matchedMinor)} total={amount(data.summary.totalImportedMinor)} color="bg-emerald-500" formatted={percent(data.summary.completionBasisPoints)} /><DistributionRow label="Unmatched" value={amount(data.summary.unmatchedMinor)} total={amount(data.summary.totalImportedMinor)} color="bg-amber-500" formatted={formatMoneyMinorUnits(data.summary.unmatchedMinor)} /><DistributionRow label="Reversed" value={amount(data.summary.reversedMinor)} total={amount(data.summary.totalImportedMinor)} color="bg-slate-400" formatted={formatMoneyMinorUnits(data.summary.reversedMinor)} /></div>
             <p className="text-[10px] text-muted-foreground">The imported total is the source volume; the three outcome values are displayed from their respective summary fields.</p>
-          </CardContent>
-        </Card>
+          </div>
+        </UjumuPanel>
 
-        <Card className="ujumu-card">
-          <CardHeader><CardTitle>Exception composition</CardTitle><CardDescription>Open exception types in the current review queue.</CardDescription></CardHeader>
-          <CardContent className="space-y-4">
+        <UjumuPanel>
+          <UjumuPanelHeader icon={<Activity />} title="Exception composition" description="Open exception types in the current review queue." />
+          <div className="space-y-4 p-5 pt-4">
             {exceptionBreakdown.length ? <>{exceptionBreakdown.map(([type, count], index) => {
               const max = Math.max(...exceptionBreakdown.map((entry) => entry[1]), 1);
               const labels: Record<string, string> = { UNMATCHED_PAYMENT: "Unmatched payment", AMBIGUOUS_MATCH: "Ambiguous match", DUPLICATE_TRANSACTION: "Duplicate transaction", PARTIAL_PAYMENT: "Partial payment", OVERPAYMENT: "Overpayment", REVERSAL_REVIEW: "Reversal review", INSUFFICIENT_DATA: "Insufficient information", UNPAID_INVOICE: "Unpaid invoice" };
-              return <div key={type} className="space-y-1.5"><div className="flex items-center justify-between gap-3 text-xs"><span className="font-medium">{labels[type] ?? type.toLowerCase().replaceAll("_", " ")}</span><span className="font-semibold tabular-nums">{count}</span></div><div className="h-2.5 overflow-hidden rounded-full bg-muted"><div className={["bg-emerald-500", "bg-sky-500", "bg-amber-500", "bg-violet-500", "bg-rose-500"][index % 5]} style={{ width: `${count / max * 100}%`, height: "100%", borderRadius: "999px" }} /></div></div>;
-            })}<p className="text-[10px] text-muted-foreground">Based on the open exceptions returned for this business. Counts are not a historical trend.</p></> : <div className="rounded-xl border border-dashed p-6 text-center"><Activity className="mx-auto h-5 w-5 text-emerald-600" /><p className="mt-2 text-sm font-medium">No open exceptions</p><p className="mt-1 text-xs text-muted-foreground">The current review queue is clear.</p></div>}
+              return <div key={type} className="space-y-1.5"><div className="flex items-center justify-between gap-3 text-xs"><span className="font-medium">{labels[type] ?? type.toLowerCase().replaceAll("_", " ")}</span><span className="font-semibold tabular-nums">{count}</span></div><div className="h-2.5 overflow-hidden rounded-full bg-muted"><div className={["bg-emerald-500", "bg-sky-500", "bg-amber-500", "bg-violet-500", "bg-rose-500"][index % 5] + ""} style={{ width: `${count / max * 100}%`, height: "100%", borderRadius: "999px" }} /></div></div>;
+            })}<p className="text-[10px] text-muted-foreground">Based on the open exceptions returned for this business. Counts are not a historical trend.</p></> : <UjumuEmpty icon={<Activity />} title="No open exceptions" description="The current review queue is clear." />}
             <Button asChild variant="ghost" size="sm" className="w-full"><Link to="/exceptions">Open exceptions inbox</Link></Button>
-          </CardContent>
-        </Card>
+          </div>
+        </UjumuPanel>
       </section>
 
       <section className="grid gap-4 lg:grid-cols-2">
-        <Card className="ujumu-card">
-          <CardHeader><CardTitle>Recent transaction mix</CardTitle><CardDescription>Reconciliation status across the latest transactions shown by the dashboard.</CardDescription></CardHeader>
-          <CardContent className="space-y-3">
+        <UjumuPanel>
+          <UjumuPanelHeader icon={<Wallet />} title="Recent transaction mix" description="Reconciliation status across the latest transactions shown by the dashboard." />
+          <div className="space-y-3 p-5 pt-4">
             {transactionBreakdown.length ? transactionBreakdown.map(([status, count], index) => {
               const total = data.recentTransactions.length || 1;
               const colors = ["bg-emerald-500", "bg-amber-500", "bg-sky-500", "bg-violet-500", "bg-slate-400"];
               return <div key={status} className="flex items-center gap-3"><span className={`h-2.5 w-2.5 shrink-0 rounded-sm ${colors[index % colors.length]}`} /><span className="min-w-0 flex-1 text-xs capitalize">{status}</span><div className="h-2 w-28 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${colors[index % colors.length]}`} style={{ width: `${count / total * 100}%` }} /></div><span className="w-8 text-right text-xs font-semibold tabular-nums">{count}</span></div>;
-            }) : <div className="rounded-xl border border-dashed p-6 text-center"><Wallet className="mx-auto h-5 w-5 text-muted-foreground" /><p className="mt-2 text-sm font-medium">No imported payments yet</p><p className="mt-1 text-xs text-muted-foreground">Import an M-Pesa statement to start building insights.</p></div>}
+            }) : <UjumuEmpty icon={<Wallet />} title="No imported payments yet" description="Import an M-Pesa statement to start building insights." />}
             <Button asChild variant="ghost" size="sm" className="w-full"><Link to="/transactions">Explore all transactions</Link></Button>
-          </CardContent>
-        </Card>
-        <Card className="ujumu-card">
-          <CardHeader><CardTitle>Latest activity</CardTitle><CardDescription>Recent exceptions and payments requiring visibility.</CardDescription></CardHeader>
-          <CardContent className="space-y-3">
-            {data.openExceptions.length ? data.openExceptions.slice(0, 4).map((item) => <div key={item.id} className="flex items-center justify-between gap-3 border-b border-border/60 pb-3 last:border-0 last:pb-0"><div className="min-w-0"><p className="truncate text-sm font-medium">{item.title}</p><p className="mt-0.5 text-[11px] text-muted-foreground">{item.referenceCode} · {new Date(item.detectedAt).toLocaleDateString()}</p></div><div className="shrink-0 text-right"><p className="text-sm font-semibold tabular-nums">{formatMoneyMinorUnits(item.amountMinor)}</p><Badge variant={item.severity === "HIGH" ? "danger" : item.severity === "MEDIUM" ? "warning" : "neutral"}>{item.severity.toLowerCase()}</Badge></div></div>) : <div className="rounded-xl border border-dashed p-5 text-center"><p className="text-sm font-medium">No open exceptions</p><p className="mt-1 text-xs text-muted-foreground">No unresolved items in the current summary.</p></div>}
+          </div>
+        </UjumuPanel>
+        <UjumuPanel>
+          <UjumuPanelHeader icon={<Clock3 />} title="Latest activity" description="Recent exceptions and payments requiring visibility." />
+          <div className="space-y-3 p-5 pt-4">
+            {data.openExceptions.length ? data.openExceptions.slice(0, 4).map((item) => <div key={item.id} className="flex items-center justify-between gap-3 border-b border-border/60 pb-3 last:border-0 last:pb-0"><div className="min-w-0"><p className="truncate text-sm font-medium">{item.title}</p><p className="mt-0.5 text-[11px] text-muted-foreground">{item.referenceCode} · {new Date(item.detectedAt).toLocaleDateString()}</p></div><div className="shrink-0 text-right"><p className="text-sm font-semibold tabular-nums">{formatMoneyMinorUnits(item.amountMinor)}</p><UjumuPill tone={item.severity === "HIGH" ? "blocked" : item.severity === "MEDIUM" ? "review" : "neutral"}>{item.severity.toLowerCase()}</UjumuPill></div></div>) : <UjumuEmpty title="No open exceptions" description="No unresolved items in the current summary." />}
             <Button asChild variant="ghost" size="sm" className="w-full"><Link to="/exceptions">Review activity</Link></Button>
-          </CardContent>
-        </Card>
+          </div>
+        </UjumuPanel>
       </section>
     </>}
   </div>;

@@ -45,11 +45,32 @@ function renderPage(fetchMock: ReturnType<typeof vi.fn>) {
 }
 
 describe("ExceptionsPage", () => {
-  it("loads real business-scoped exceptions without synthetic demo rows", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ data: { exceptions: [baseException] } }),
+  it("loads real exceptions and manages private supporting evidence per case", async () => {
+    const user=userEvent.setup();
+    const evidence={
+      id:"evidence-1",businessId:"business-1",exceptionId:"exception-1",
+      fileName:"bank-statement.pdf",contentType:"application/pdf",fileHash:"a".repeat(64),
+      sizeBytes:1280,uploadedBy:"user-1",createdAt:"2026-11-28T12:10:00.000Z",
+      voidedAt:null,voidedBy:null,voidReason:null,
+    };
+    const requests:Array<{url:string;method:string;body:BodyInit|null}>=[];
+    const fetchMock = vi.fn().mockImplementation(async(url:string,init:RequestInit={})=>{
+      const method=init.method??"GET";
+      requests.push({url,method,body:init.body??null});
+      if(url.endsWith("/exceptions/exception-1/evidence")&&method==="GET"){
+        return {ok:true,json:async()=>({data:{evidence:[evidence]}})};
+      }
+      if(url.endsWith("/exceptions/exception-1/evidence")&&method==="POST"){
+        expect(init.body).toBeInstanceOf(FormData);
+        return {ok:true,json:async()=>({data:{evidence}})};
+      }
+      if(url.endsWith("/evidence/evidence-1/void")){
+        expect(JSON.parse(String(init.body))).toEqual({reason:"Incorrect month; keep original for record."});
+        return {ok:true,json:async()=>({data:{evidence:{...evidence,voidedAt:"2026-11-29T00:00:00.000Z"}}})};
+      }
+      return {ok:true,json:async()=>({data:{exceptions:[baseException]}})};
     });
+    vi.stubGlobal("prompt",vi.fn(()=> "Incorrect month; keep original for record."));
     renderPage(fetchMock);
 
     expect(await screen.findByText("Receipt ABC123 has no matching invoice.")).toBeInTheDocument();
@@ -61,7 +82,18 @@ describe("ExceptionsPage", () => {
       expect.stringContaining("/businesses/business-1/exceptions"),
       expect.objectContaining({ credentials: "include" }),
     );
-  });
+
+    await user.click(screen.getByRole("button",{name:"Supporting evidence"}));
+    expect(await screen.findByText("bank-statement.pdf")).toBeInTheDocument();
+    const download=screen.getByRole("link",{name:"Download"});
+    expect(download).toHaveAttribute("href","/api/v1/businesses/business-1/exceptions/exception-1/evidence/evidence-1");
+
+    const fileInput=screen.getByLabelText("Upload exception evidence");
+    await user.upload(fileInput,new File(["%PDF-1.7 fixture"],"support.pdf",{type:"application/pdf"}));
+    await waitFor(()=>expect(requests.some(request=>request.method==="POST"&&request.url.endsWith("/exceptions/exception-1/evidence"))).toBe(true));
+    await user.click(screen.getByRole("button",{name:"Void"}));
+    await waitFor(()=>expect(requests.some(request=>request.method==="POST"&&request.url.endsWith("/evidence/evidence-1/void"))).toBe(true));
+  },15_000);
 
   it("shows the recorded resolution note on a resolved exception", async () => {
     const resolvedException: ExceptionRecord = {

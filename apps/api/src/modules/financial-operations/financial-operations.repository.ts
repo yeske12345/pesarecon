@@ -138,6 +138,7 @@ export function createPostgresFinancialOperationsRepository(database: DatabaseCl
           }
           if (!transaction.eligible) throw new ConflictError("Only unreversed incoming payment transactions can be allocated.");
           if (invoice.status === "VOID") throw new ConflictError("A void invoice cannot receive an allocation.");
+          if (invoice.status === "DRAFT") throw new ConflictError("A recurring invoice draft must be manually issued before it can receive an allocation.");
           const totalsSql = "SELECT COALESCE(SUM(GREATEST(a.amount_minor-COALESCE(r.reversed_minor,0),0)),0)::text AS \"effectiveMinor\" FROM allocations a LEFT JOIN LATERAL (SELECT COALESCE(SUM(ar.amount_minor),0)::bigint AS reversed_minor FROM allocation_reversals ar WHERE ar.business_id=a.business_id AND ar.allocation_id=a.id) r ON true WHERE a.business_id=$1 AND a.%s=$2";
           const txTotals = await tx.unsafe<{effectiveMinor:string}[]>(totalsSql.replace("%s","transaction_id"),[input.businessId,input.transactionId]);
           const invTotals = await tx.unsafe<{effectiveMinor:string}[]>(totalsSql.replace("%s","invoice_id"),[input.businessId,input.invoiceId]);
@@ -203,6 +204,7 @@ export function createPostgresFinancialOperationsRepository(database: DatabaseCl
           if (!transaction || !invoice) return null;
           if (!transaction.eligible) throw new ConflictError("Only unreversed incoming payment transactions can be allocated.");
           if (invoice.status === "VOID") throw new ConflictError("A void invoice cannot receive an allocation.");
+          if (invoice.status === "DRAFT") throw new ConflictError("A recurring invoice draft must be manually issued before it can receive an allocation.");
           const totalsSql = "SELECT COALESCE(SUM(GREATEST(a.amount_minor-COALESCE(r.reversed_minor,0),0)),0)::text AS \"effectiveMinor\" FROM allocations a LEFT JOIN LATERAL (SELECT COALESCE(SUM(ar.amount_minor),0)::bigint AS reversed_minor FROM allocation_reversals ar WHERE ar.business_id=a.business_id AND ar.allocation_id=a.id) r ON true WHERE a.business_id=$1 AND a.%s=$2";
           const txTotals = await tx.unsafe<{effectiveMinor:string}[]>(totalsSql.replace("%s","transaction_id"),[input.businessId,proposal.transactionId]);
           const invTotals = await tx.unsafe<{effectiveMinor:string}[]>(totalsSql.replace("%s","invoice_id"),[input.businessId,proposal.invoiceId]);

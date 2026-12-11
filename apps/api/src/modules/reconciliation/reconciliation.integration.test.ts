@@ -8,6 +8,8 @@ import { createPostgresInvoicesRepository } from "../invoices/invoices.repositor
 import { createPostgresExceptionsRepository } from "../exceptions/exceptions.repository.js";
 import { reconcileTransactions } from "@ujumu/reconciliation";
 import { createPostgresReconciliationRepository } from "./reconciliation.repository.js";
+import { createWebhookPublisher } from "../api-access/webhook-delivery.js";
+import { encryptWebhookSecret } from "../api-access/webhook-security.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describeWithDatabase = databaseUrl ? describe : describe.skip;
@@ -32,6 +34,19 @@ describeWithDatabase("reconciliation PostgreSQL integration", () => {
       const business = await businesses.createForWorkspace({ userId: userIds[0]!, workspaceId: workspace.id, name: `Reconciliation Client ${suffix}` });
       const otherBusiness = await businesses.createForWorkspace({ userId: userIds[0]!, workspaceId: workspace.id, name: `Other Reconciliation Client ${suffix}` });
       businessIds.push(business!.id, otherBusiness!.id);
+      const webhookEncryptionKey = "ab".repeat(32);
+      await database.sql`
+        INSERT INTO webhook_endpoints (business_id,url,description,secret_encrypted,events,created_by)
+        VALUES (
+          ${business!.id},
+          'https://hooks.example.test/reconciliation',
+          'Reconciliation integration test',
+          ${encryptWebhookSecret("reconciliation-test-secret", webhookEncryptionKey)},
+          ${["reconciliation.completed", "exception.assigned"]}::text[],
+          ${userIds[0]!}
+        )
+      `;
+      const webhookPublisher = createWebhookPublisher(database);
       await database.sql`INSERT INTO business_memberships (business_id, user_id, role) VALUES (${business!.id}, ${userIds[1]!}, 'VIEWER')`;
       const account = await businesses.createPaymentAccount({ businessId: business!.id, userId: userIds[0]!, accountType: "PAYBILL", accountIdentifier: `REC-${suffix}` });
       const [batch] = await database.sql<{ id: string }[]>`
@@ -64,7 +79,7 @@ describeWithDatabase("reconciliation PostgreSQL integration", () => {
       const [staleUnpaidException] = await database.sql`INSERT INTO exceptions (business_id,invoice_id,exception_type,status,priority,description) VALUES (${business!.id},${partiallyPaidInvoice!.id},'UNPAID_INVOICE','OPEN','LOW','Legacy incorrect unpaid classification.') RETURNING id`;
       await database.sql`INSERT INTO allocations (business_id,transaction_id,invoice_id,amount_minor,allocation_type,source,idempotency_key,request_fingerprint,created_by) VALUES (${business!.id},${transaction!.id},${partiallyPaidInvoice!.id},4000,'MANUAL','MANUAL_REVIEW',${`partial-${suffix}`},${suffix},${userIds[0]!})`;
 
-      const repository = createPostgresReconciliationRepository(database);
+      const repository = createPostgresReconciliationRepository(database, webhookPublisher);
       const dataset = await repository.loadInput({ businessId: business!.id, userId: userIds[0]! });
       expect(dataset?.transactions).toHaveLength(1);
       expect(dataset?.transactions[0]).toMatchObject({ id: transaction!.id, availableMinor: 6000n, accountReference: "INV-100", reviewRequiredReason: expect.stringContaining("unlinked M-Pesa reversal") });
@@ -73,9 +88,43 @@ describeWithDatabase("reconciliation PostgreSQL integration", () => {
       const result = reconcileTransactions({ businessId: business!.id, transactions: dataset!.transactions, invoices: dataset!.invoices });
       expect(result.summary).toMatchObject({ transactionCount: 0, matchedCount: 0, suggestedCount: 0, unmatchedCount: 0 });
       expect(result.transactionOutcomes).toEqual(expect.arrayContaining([expect.objectContaining({ transactionId: transaction!.id, outcome: "EXCLUDED", reasonCode: "REVERSAL_REVIEW_REQUIRED" })]));
+      // Source reconciliation and its outbox record must be one transaction.
+      const attemptedDedupeKeys: string[] = [];
+      const failingPublisher: Parameters<typeof createPostgresReconciliationRepository>[1] = {
+        async publish(input, tx) {
+          if (!tx) throw new Error("Transaction is required for atomic webhook delivery.");
+          attemptedDedupeKeys.push(input.dedupeKey);
+          await webhookPublisher.publish(input, tx);
+          throw new Error("FORCE_RECONCILIATION_OUTBOX_ROLLBACK");
+        },
+      };
+      const failingRepository = createPostgresReconciliationRepository(database, failingPublisher);
+      await expect(failingRepository.createRunWithResults({
+        businessId: business!.id,
+        userId: userIds[0]!,
+        idempotencyKey: "atomic-failure-" + suffix,
+        dataset: dataset!,
+        result,
+      })).rejects.toThrow("FORCE_RECONCILIATION_OUTBOX_ROLLBACK");
+      const [rolledBackRun] = await database.sql`
+        SELECT count(*)::int AS count FROM reconciliation_runs
+        WHERE business_id=${business!.id} AND idempotency_key=${"atomic-failure-" + suffix}`;
+      const [rolledBackWebhook] = await database.sql`
+        SELECT count(*)::int AS count FROM webhook_events
+        WHERE business_id=${business!.id} AND dedupe_key=${attemptedDedupeKeys[0] ?? ""}`;
+      expect(rolledBackRun?.count).toBe(0);
+      expect(rolledBackWebhook?.count).toBe(0);
+
       const created = await repository.createRunWithResults({ businessId: business!.id, userId: userIds[0]!, idempotencyKey: `run-${suffix}`, dataset: dataset!, result });
       expect(created?.run).toMatchObject({ status: "COMPLETED", matchedCount: 0, suggestedCount: 0, unmatchedCount: 0 });
       expect(created?.proposals).toHaveLength(0);
+      const [reconciliationWebhookCount] = await database.sql`
+        SELECT count(*)::int AS count FROM webhook_events
+        WHERE business_id=${business!.id}
+          AND event_type='reconciliation.completed'
+          AND dedupe_key=${"reconciliation.completed:" + created!.run.id}`;
+      expect(reconciliationWebhookCount?.count).toBe(1);
+
       expect(created?.results).toEqual(expect.arrayContaining([
         expect.objectContaining({ transactionId: transaction!.id, outcome: "EXCLUDED", reasonCode: "REVERSAL_REVIEW_REQUIRED" }),
         expect.objectContaining({ outcome: "UNPAID_INVOICE", reasonCode: "OUTSTANDING_BALANCE" }),
@@ -92,7 +141,7 @@ describeWithDatabase("reconciliation PostgreSQL integration", () => {
       expect(partialPaymentException).toMatchObject({ exception_type: "PARTIAL_PAYMENT", status: "OPEN", description: expect.stringContaining("KES 60.00") });
       const [resolvedStaleUnpaid] = await database.sql<{ status: string; resolution_note: string }[]>`SELECT status,resolution_note FROM exceptions WHERE business_id=${business!.id} AND id=${staleUnpaidException!.id}`;
       expect(resolvedStaleUnpaid).toMatchObject({ status: "RESOLVED", resolution_note: expect.stringContaining("partially paid") });
-      const exceptionsRepository = createPostgresExceptionsRepository(database);
+      const exceptionsRepository = createPostgresExceptionsRepository(database, webhookPublisher);
       const viewerInbox = await exceptionsRepository.listForBusiness(business!.id, userIds[1]!);
       expect(viewerInbox).toHaveLength(5);
       const exceptionId = viewerInbox![0]!.id;
@@ -101,6 +150,12 @@ describeWithDatabase("reconciliation PostgreSQL integration", () => {
       await expect(exceptionsRepository.resolve({businessId:business!.id,exceptionId,userId:userIds[1]!,note:"Viewer cannot resolve this case.",status:"RESOLVED"})).resolves.toBeNull();
       const assigned = await exceptionsRepository.assign({ businessId: business!.id, exceptionId, userId: userIds[0]!, assignedTo: userIds[1]! });
       expect(assigned).toMatchObject({ status: "IN_REVIEW", assignedTo: userIds[1]! });
+      const [assignmentWebhookCount] = await database.sql`
+        SELECT count(*)::int AS count FROM webhook_events
+        WHERE business_id=${business!.id}
+          AND event_type='exception.assigned'
+          AND dedupe_key=${["exception.assigned", exceptionId, userIds[1]!].join(":")}`;
+      expect(assignmentWebhookCount?.count).toBe(1);
       const resolved = await exceptionsRepository.resolve({ businessId: business!.id, exceptionId, userId: userIds[0]!, note: "Confirmed no payment was received in the imported period.", status: "RESOLVED" });
       expect(resolved).toMatchObject({ status: "RESOLVED", resolvedBy: userIds[0]! });
       const overpaymentInvoice = await createPostgresInvoicesRepository(database).createForBusiness({ businessId: business!.id, userId: userIds[0]!, invoiceNumber: `INV-OVER-${suffix}`, paymentReference: `INV-OVER-${suffix}`, amountDueMinor: "10000", issueDate: "2026-11-01" });
@@ -149,6 +204,9 @@ describeWithDatabase("reconciliation PostgreSQL integration", () => {
       await expect(repository.findRun(otherBusiness!.id, created!.run.id, userIds[0]!)).resolves.toBeNull();
     } finally {
       for (const id of businessIds) {
+        await database.sql`DELETE FROM webhook_deliveries WHERE business_id = ${id}`;
+        await database.sql`DELETE FROM webhook_events WHERE business_id = ${id}`;
+        await database.sql`DELETE FROM webhook_endpoints WHERE business_id = ${id}`;
         await database.sql`DELETE FROM exceptions WHERE business_id = ${id}`;
         await database.sql`DELETE FROM reconciliation_results WHERE business_id = ${id}`;
         await database.sql`DELETE FROM match_proposals WHERE business_id = ${id}`;

@@ -1,4 +1,5 @@
 import type { DatabaseClient, SqlExecutor } from "@ujumu/database";
+import type { WebhookPublisher } from "../api-access/webhook-delivery.js";
 import { ConflictError, ValidationError, type ExceptionStatus, type ExceptionType } from "@ujumu/shared";
 
 export interface ExceptionFilters { status?: ExceptionStatus; type?: ExceptionType; }
@@ -27,7 +28,7 @@ function map(row: Row): ExceptionView {
 }
 const select = "e.id,e.business_id AS \"businessId\",e.reconciliation_run_id AS \"reconciliationRunId\",e.transaction_id AS \"transactionId\",e.invoice_id AS \"invoiceId\",e.exception_type AS \"exceptionType\",e.status,e.priority,e.description,e.resolution_note AS \"resolutionNote\",e.assigned_to AS \"assignedTo\",u.full_name AS \"assignedToName\",e.resolved_by AS \"resolvedBy\",e.created_at AS \"createdAt\",e.resolved_at AS \"resolvedAt\"";
 
-export function createPostgresExceptionsRepository(database: DatabaseClient): ExceptionsRepository {
+export function createPostgresExceptionsRepository(database: DatabaseClient, webhookPublisher?: WebhookPublisher): ExceptionsRepository {
   const {sql} = database;
   async function canRead(executor: SqlExecutor, businessId: string, userId: string) {
     const rows = await executor.unsafe("SELECT true AS allowed FROM businesses b JOIN workspace_memberships wm ON wm.workspace_id=b.workspace_id AND wm.user_id=$1 LEFT JOIN business_memberships bm ON bm.business_id=b.id AND bm.user_id=$1 WHERE b.id=$2 AND (wm.role IN ('OWNER','ADMIN') OR bm.user_id IS NOT NULL) LIMIT 1",[userId,businessId]);
@@ -64,6 +65,12 @@ export function createPostgresExceptionsRepository(database: DatabaseClient): Ex
         if (!targetRows.length) throw new ValidationError("The assignee must be a member of this business workspace.");
         await tx.unsafe("UPDATE exceptions SET assigned_to=$3,status='IN_REVIEW' WHERE business_id=$1 AND id=$2",[input.businessId,input.exceptionId,input.assignedTo]);
         await tx.unsafe("INSERT INTO audit_events (business_id,actor_user_id,action,entity_type,entity_id,after_data) VALUES ($1,$2,'EXCEPTION_ASSIGNED','EXCEPTION',$3,$4::jsonb)",[input.businessId,input.userId,input.exceptionId,JSON.stringify({assignedTo:input.assignedTo,status:"IN_REVIEW"})]);
+        await webhookPublisher?.publish({
+          businessId: input.businessId,
+          eventType: "exception.assigned",
+          dedupeKey: ["exception.assigned", input.exceptionId, input.assignedTo].join(":"),
+          payload: { exceptionId: input.exceptionId, assignedTo: input.assignedTo, status: "IN_REVIEW" },
+        }, tx);
         return getOne(tx,input.businessId,input.exceptionId);
       });
     },

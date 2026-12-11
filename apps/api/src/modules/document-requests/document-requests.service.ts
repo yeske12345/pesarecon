@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmod, lstat, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
-import { extname, isAbsolute, join, resolve, sep } from "node:path";
+import { createPrivateFileStorage } from "../../lib/private-file-storage.js";
 import type { DocumentAllowedContentType, DocumentCategory } from "@ujumu/shared";
 import {
   ConflictError,
@@ -210,15 +209,6 @@ function declaredTypeMatches(detected: string, declared: string): boolean {
   return value === detected || value === "application/octet-stream";
 }
 
-async function ensurePrivateDirectory(directory: string): Promise<void> {
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  const details = await lstat(directory);
-  if (!details.isDirectory() || details.isSymbolicLink()) {
-    throw new ServiceUnavailableError("The private document storage directory is not safe.");
-  }
-  await chmod(directory, 0o700);
-}
-
 function requireDate(value: string, label: string): string {
   if (!isRealDateOnly(value)) throw new ValidationError(`${label} must be a real date in YYYY-MM-DD format.`);
   return value;
@@ -228,22 +218,11 @@ export function createDocumentRequestsService(
   repository: DocumentRequestsRepository,
   config: DocumentRequestsServiceConfig
 ): DocumentRequestsService {
-  const uploadRoot = isAbsolute(config.uploadDirectory)
-    ? config.uploadDirectory
-    : resolve(process.cwd(), config.uploadDirectory);
-  const documentDirectory = join(uploadRoot, "document-requests");
+  const storage = createPrivateFileStorage({
+    rootDirectory: config.uploadDirectory,
+    namespace: "document-requests",
+  });
   const maxFileSizeBytes = Math.min(config.maxFileSizeBytes, DOCUMENT_REQUEST_FILE_MAX_BYTES);
-
-  function storagePath(storageKey: string): string {
-    if (!/^[0-9a-f-]{36}\.(pdf|jpg|png|webp|csv|xlsx|xls)$/i.test(storageKey)) {
-      throw new ServiceUnavailableError("The stored document reference is invalid.");
-    }
-    const path = resolve(documentDirectory, storageKey);
-    if (!path.startsWith(`${documentDirectory}${sep}`)) {
-      throw new ServiceUnavailableError("The stored document reference is invalid.");
-    }
-    return path;
-  }
 
   function validateUpload(input: { filename: string; mimetype: string; buffer: Buffer }) {
     if (!input.buffer.byteLength) throw new ValidationError("The uploaded file is empty.");
@@ -278,11 +257,9 @@ export function createDocumentRequestsService(
     uploadSource: "PORTAL" | "STAFF";
     tokenHash?: string;
   }): Promise<PublicUploadResult | null> {
-    await ensurePrivateDirectory(documentDirectory);
     const storageKey = `${randomUUID()}.${input.detected.extension}`;
-    const path = storagePath(storageKey);
     const fileHash = createHash("sha256").update(input.buffer).digest("hex");
-    await writeFile(path, input.buffer, { flag: "wx", mode: 0o600 });
+    await storage.write(storageKey, input.buffer);
 
     let result: PublicUploadResult | null;
     try {
@@ -300,11 +277,11 @@ export function createDocumentRequestsService(
         ...(input.tokenHash ? { tokenHash: input.tokenHash } : {}),
       });
     } catch (error) {
-      await unlink(path).catch(() => undefined);
+      await storage.delete(storageKey).catch(() => undefined);
       throw error;
     }
     if (!result || result.status !== "OK") {
-      await unlink(path).catch(() => undefined);
+      await storage.delete(storageKey).catch(() => undefined);
     }
     return result;
   }
@@ -454,7 +431,7 @@ export function createDocumentRequestsService(
       if (!record) throw new NotFoundError("Document not found or access denied.");
       let buffer: Buffer;
       try {
-        buffer = await readFile(storagePath(record.storageKey));
+        buffer = await storage.read(record.storageKey);
       } catch {
         throw new NotFoundError("The stored document file is not available.");
       }

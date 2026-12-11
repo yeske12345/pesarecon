@@ -5,6 +5,7 @@ import { AccountantOperationsPage } from "./AccountantOperationsPage";
 const mocks=vi.hoisted(()=>({
   useAccountantImports:vi.fn(),useAccountantImport:vi.fn(),useAccountantReconciliation:vi.fn(),useReviewAccountantEvidence:vi.fn(),
   useMonthEndCloses:vi.fn(),useUpdateMonthEndClose:vi.fn(),useUploadAccountantFile:vi.fn(),useConfirmAccountantImport:vi.fn(),
+  useBankReconciliation:vi.fn(),useConfirmBankMatch:vi.fn(),useUnlinkBankMatch:vi.fn(),
 }));
 const context=vi.hoisted(()=>({business:{accessRole:"BUSINESS_ADMIN",id:"business-1",name:"Acacia Hardware"},workspaceId:"workspace-1"}));
 vi.mock("@/hooks/use-business-context",()=>({useBusinessContext:()=>({
@@ -17,6 +18,7 @@ vi.mock("../hooks/use-accountant-operations",()=>({
   useUpdateMonthEndClose:mocks.useUpdateMonthEndClose,useUploadAccountantFile:mocks.useUploadAccountantFile,
   useReviewAccountantEvidence:mocks.useReviewAccountantEvidence,
   useConfirmAccountantImport:mocks.useConfirmAccountantImport,
+  useBankReconciliation:mocks.useBankReconciliation,useConfirmBankMatch:mocks.useConfirmBankMatch,useUnlinkBankMatch:mocks.useUnlinkBankMatch,
 }));
 vi.mock("../hooks/use-close-workflow",()=>({
   useWorkspaceCloseAssignees:()=>({data:[],isPending:false,isError:false}),
@@ -31,6 +33,9 @@ beforeEach(()=>{
   mocks.useUploadAccountantFile.mockReturnValue({mutateAsync:vi.fn(),isPending:false});
   mocks.useConfirmAccountantImport.mockReturnValue({mutateAsync:vi.fn(),isPending:false});
   mocks.useReviewAccountantEvidence.mockReturnValue({mutateAsync:vi.fn(),isPending:false});
+  mocks.useBankReconciliation.mockReturnValue({data:{period:"2026-11",bankEntries:[],invoices:[],expenses:[],matches:[],suggestions:[]},isPending:false,isError:false,refetch:vi.fn()});
+  mocks.useConfirmBankMatch.mockReturnValue({mutateAsync:vi.fn(),isPending:false});
+  mocks.useUnlinkBankMatch.mockReturnValue({mutateAsync:vi.fn(),isPending:false});
 });
 describe("AccountantOperationsPage",()=>{
   it("shows bank, eTIMS and month-end workflows with synthetic sample files",async()=>{

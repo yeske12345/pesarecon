@@ -380,3 +380,966 @@ aside nav a:focus-visible > span {
   background: color-mix(in srgb, var(--primary) 48%, var(--muted-foreground));
   background-clip: padding-box;
 }
+
+/* -------------------------------------------------------------------------
+   Ujumu secondary-screen redesign
+   All rules are scoped under .ujumu-redesign so the frozen dashboard,
+   pricing, reconciliation and receivables surfaces are unaffected.
+   ------------------------------------------------------------------------- */
+
+.ujumu-redesign {
+  --uj-forest: #153329;
+  --uj-emerald: #00a859;
+  --uj-mint: #e8f5ed;
+  --uj-sea: #eaf4f4;
+  --uj-sand: #fff4e2;
+  --uj-iris: #f1eef8;
+  --uj-rose: #fbedef;
+  --uj-porcelain: #f4f7f4;
+  --uj-ink: #172820;
+
+  --uj-panel-border: color-mix(in srgb, var(--border) 84%, #7fa58d 16%);
+  --uj-panel-shadow: 0 1px 2px rgba(23, 40, 32, 0.025), 0 10px 28px rgba(23, 40, 32, 0.045);
+  --uj-panel-shadow-hover: 0 2px 4px rgba(23, 40, 32, 0.035), 0 16px 36px rgba(23, 40, 32, 0.06);
+
+  --uj-success-bg: #e8f5ed;
+  --uj-success-fg: #0b6b3f;
+  --uj-success-border: #c4e8d2;
+  --uj-info-bg: #eaf4f4;
+  --uj-info-fg: #1f5a5c;
+  --uj-info-border: #cfe7e7;
+  --uj-review-bg: #fff4e2;
+  --uj-review-fg: #8a5a12;
+  --uj-review-border: #f1ddb5;
+  --uj-blocked-bg: #fbedef;
+  --uj-blocked-fg: #9f2438;
+  --uj-blocked-border: #f3d0d6;
+  --uj-neutral-bg: #f0f4f1;
+  --uj-neutral-fg: #51625a;
+  --uj-neutral-border: #dbe5de;
+  --uj-iris-bg: #f1eef8;
+  --uj-iris-fg: #4d3f73;
+  --uj-iris-border: #e2dcf2;
+}
+
+:root[data-theme="dark"] .ujumu-redesign {
+  --uj-panel-border: color-mix(in srgb, var(--border) 82%, #6f9a82 18%);
+  --uj-panel-shadow: 0 1px 2px rgba(0, 0, 0, 0.16), 0 12px 30px rgba(0, 0, 0, 0.14);
+  --uj-panel-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.2), 0 18px 40px rgba(0, 0, 0, 0.18);
+
+  --uj-success-bg: rgba(0, 168, 89, 0.15);
+  --uj-success-fg: #9be8b9;
+  --uj-success-border: rgba(80, 200, 130, 0.32);
+  --uj-info-bg: rgba(84, 168, 170, 0.15);
+  --uj-info-fg: #a6dedf;
+  --uj-info-border: rgba(112, 196, 198, 0.3);
+  --uj-review-bg: rgba(214, 158, 46, 0.15);
+  --uj-review-fg: #f0c987;
+  --uj-review-border: rgba(220, 170, 80, 0.3);
+  --uj-blocked-bg: rgba(220, 84, 104, 0.14);
+  --uj-blocked-fg: #f2a6b2;
+  --uj-blocked-border: rgba(230, 110, 130, 0.3);
+  --uj-neutral-bg: rgba(148, 163, 184, 0.12);
+  --uj-neutral-fg: #b3c2b9;
+  --uj-neutral-border: rgba(148, 163, 184, 0.24);
+  --uj-iris-bg: rgba(139, 118, 190, 0.16);
+  --uj-iris-fg: #c9b9ef;
+  --uj-iris-border: rgba(160, 138, 210, 0.3);
+}
+
+/* Panels */
+.ujumu-redesign .uj-panel {
+  border: 1px solid var(--uj-panel-border);
+  border-radius: 18px;
+  background: var(--card);
+  background-image: none;
+  box-shadow: var(--uj-panel-shadow);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.ujumu-redesign .uj-panel--flush {
+  padding: 0;
+  overflow: hidden;
+}
+
+.ujumu-redesign .uj-panel--tint-mint {
+  background: color-mix(in srgb, var(--uj-mint) 46%, var(--card));
+  border-color: color-mix(in srgb, var(--uj-success-border) 70%, var(--uj-panel-border));
+}
+
+.ujumu-redesign .uj-panel--tint-sea {
+  background: color-mix(in srgb, var(--uj-sea) 46%, var(--card));
+  border-color: color-mix(in srgb, var(--uj-info-border) 70%, var(--uj-panel-border));
+}
+
+.ujumu-redesign .uj-panel--tint-sand {
+  background: color-mix(in srgb, var(--uj-sand) 44%, var(--card));
+  border-color: color-mix(in srgb, var(--uj-review-border) 70%, var(--uj-panel-border));
+}
+
+.ujumu-redesign .uj-panel--tint-iris {
+  background: color-mix(in srgb, var(--uj-iris) 46%, var(--card));
+  border-color: color-mix(in srgb, var(--uj-iris-border) 70%, var(--uj-panel-border));
+}
+
+.ujumu-redesign .uj-panel--tint-rose {
+  background: color-mix(in srgb, var(--uj-rose) 46%, var(--card));
+  border-color: color-mix(in srgb, var(--uj-blocked-border) 70%, var(--uj-panel-border));
+}
+
+:root[data-theme="dark"] .ujumu-redesign .uj-panel--tint-mint,
+:root[data-theme="dark"] .ujumu-redesign .uj-panel--tint-sea,
+:root[data-theme="dark"] .ujumu-redesign .uj-panel--tint-sand,
+:root[data-theme="dark"] .ujumu-redesign .uj-panel--tint-iris,
+:root[data-theme="dark"] .ujumu-redesign .uj-panel--tint-rose {
+  background: color-mix(in srgb, var(--card) 90%, var(--uj-forest) 10%);
+}
+
+.ujumu-redesign .uj-panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem 0;
+}
+
+.ujumu-redesign .uj-panel__heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.ujumu-redesign .uj-panel__icon {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--uj-success-bg);
+  color: var(--uj-success-fg);
+}
+
+.ujumu-redesign .uj-panel__icon svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.ujumu-redesign .uj-panel__title {
+  font-size: 0.95rem;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--foreground);
+}
+
+.ujumu-redesign .uj-panel__description {
+  margin-top: 0.3rem;
+  max-width: 52rem;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+
+.ujumu-redesign .uj-panel__action {
+  flex-shrink: 0;
+}
+
+.ujumu-redesign .uj-panel__body {
+  padding: 1.25rem 1.5rem 1.5rem;
+}
+
+.ujumu-redesign .uj-panel__body--tight {
+  padding: 1rem 1.5rem 1.25rem;
+}
+
+.ujumu-redesign .uj-panel__body--flush {
+  padding: 0;
+}
+
+.ujumu-redesign .uj-eyebrow {
+  margin-bottom: 0.3rem;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--uj-success-fg);
+}
+
+/* Metrics */
+.ujumu-redesign .uj-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--uj-panel-border);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--uj-panel-shadow);
+}
+
+.ujumu-redesign .uj-metric__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.ujumu-redesign .uj-metric__label {
+  font-size: 0.72rem;
+  font-weight: 550;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+
+.ujumu-redesign .uj-metric__icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border-radius: 10px;
+}
+
+.ujumu-redesign .uj-metric__icon svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.ujumu-redesign .uj-metric__icon--success { background: var(--uj-success-bg); color: var(--uj-success-fg); }
+.ujumu-redesign .uj-metric__icon--info { background: var(--uj-info-bg); color: var(--uj-info-fg); }
+.ujumu-redesign .uj-metric__icon--review { background: var(--uj-review-bg); color: var(--uj-review-fg); }
+.ujumu-redesign .uj-metric__icon--blocked { background: var(--uj-blocked-bg); color: var(--uj-blocked-fg); }
+.ujumu-redesign .uj-metric__icon--neutral { background: var(--uj-neutral-bg); color: var(--uj-neutral-fg); }
+.ujumu-redesign .uj-metric__icon--iris { background: var(--uj-iris-bg); color: var(--uj-iris-fg); }
+
+.ujumu-redesign .uj-metric__value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.35rem;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.ujumu-redesign .uj-metric__helper {
+  font-size: 0.68rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+/* Pills */
+.ujumu-redesign .uj-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  max-width: 100%;
+  padding: 0.18rem 0.55rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.ujumu-redesign .uj-pill--success { background: var(--uj-success-bg); color: var(--uj-success-fg); border-color: var(--uj-success-border); }
+.ujumu-redesign .uj-pill--info { background: var(--uj-info-bg); color: var(--uj-info-fg); border-color: var(--uj-info-border); }
+.ujumu-redesign .uj-pill--review { background: var(--uj-review-bg); color: var(--uj-review-fg); border-color: var(--uj-review-border); }
+.ujumu-redesign .uj-pill--blocked { background: var(--uj-blocked-bg); color: var(--uj-blocked-fg); border-color: var(--uj-blocked-border); }
+.ujumu-redesign .uj-pill--neutral { background: var(--uj-neutral-bg); color: var(--uj-neutral-fg); border-color: var(--uj-neutral-border); }
+.ujumu-redesign .uj-pill--iris { background: var(--uj-iris-bg); color: var(--uj-iris-fg); border-color: var(--uj-iris-border); }
+
+/* Compact empty state — intentionally not dashed */
+.ujumu-redesign .uj-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.9rem 1rem;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid color-mix(in srgb, var(--uj-panel-border) 80%, var(--uj-emerald) 20%);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--uj-mint) 28%, var(--card));
+}
+
+.ujumu-redesign .uj-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--uj-success-bg);
+  color: var(--uj-success-fg);
+}
+
+.ujumu-redesign .uj-empty__copy {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.ujumu-redesign .uj-empty__title {
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--foreground);
+}
+
+.ujumu-redesign .uj-empty__description {
+  margin-top: 0.2rem;
+  font-size: 0.72rem;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+
+.ujumu-redesign .uj-empty__action {
+  flex-shrink: 0;
+}
+
+/* Toolbar / filter row */
+.ujumu-redesign .uj-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--uj-panel-border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--muted) 38%, var(--card));
+}
+
+/* Section heading */
+.ujumu-redesign .uj-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.ujumu-redesign .uj-section-heading__title {
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--foreground);
+}
+
+.ujumu-redesign .uj-section-heading__description {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+
+.ujumu-redesign .uj-section-heading__action {
+  flex-shrink: 0;
+}
+
+/* Trust strip */
+.ujumu-redesign .uj-trust {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--uj-info-border);
+  border-radius: 12px;
+  background: var(--uj-info-bg);
+  color: var(--uj-info-fg);
+}
+
+.ujumu-redesign .uj-trust--success { background: var(--uj-success-bg); border-color: var(--uj-success-border); color: var(--uj-success-fg); }
+.ujumu-redesign .uj-trust--review { background: var(--uj-review-bg); border-color: var(--uj-review-border); color: var(--uj-review-fg); }
+.ujumu-redesign .uj-trust--blocked { background: var(--uj-blocked-bg); border-color: var(--uj-blocked-border); color: var(--uj-blocked-fg); }
+
+.ujumu-redesign .uj-trust__icon {
+  flex-shrink: 0;
+  margin-top: 0.05rem;
+}
+
+.ujumu-redesign .uj-trust__icon svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.ujumu-redesign .uj-trust__title {
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.ujumu-redesign .uj-trust__body {
+  font-size: 0.7rem;
+  line-height: 1.55;
+}
+
+/* Elegant pill tabs */
+.ujumu-redesign .uj-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  height: auto;
+  padding: 5px;
+  border: 1px solid var(--uj-panel-border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--muted) 52%, var(--card));
+  box-shadow: none;
+}
+
+.ujumu-redesign .uj-tabs [role="tab"] {
+  border-radius: 999px;
+  padding: 0.42rem 0.9rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  background: transparent;
+  box-shadow: none;
+}
+
+.ujumu-redesign .uj-tabs [role="tab"]:hover {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+}
+
+.ujumu-redesign .uj-tabs [role="tab"][data-state="active"] {
+  color: var(--uj-success-fg);
+  background: var(--uj-success-bg);
+  box-shadow: inset 0 0 0 1px var(--uj-success-border);
+}
+
+/* Tables */
+.ujumu-redesign .uj-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.ujumu-redesign .uj-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.ujumu-redesign .uj-table thead tr {
+  background: color-mix(in srgb, var(--muted) 58%, var(--card));
+}
+
+.ujumu-redesign .uj-table th {
+  height: 2.6rem;
+  padding: 0.6rem 1rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.ujumu-redesign .uj-table td {
+  padding: 0.75rem 1rem;
+  vertical-align: middle;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  border-top: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+}
+
+.ujumu-redesign .uj-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--uj-mint) 24%, transparent);
+}
+
+.ujumu-redesign .uj-amount {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ujumu-redesign .uj-nowrap {
+  white-space: nowrap;
+}
+
+.ujumu-redesign .uj-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Progress */
+.ujumu-redesign .uj-progress {
+  height: 0.4rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 78%, var(--card));
+}
+
+.ujumu-redesign .uj-progress__bar {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--uj-emerald);
+  transition: width 220ms ease;
+}
+
+.ujumu-redesign .uj-progress--review .uj-progress__bar { background: #d69e2e; }
+.ujumu-redesign .uj-progress--blocked .uj-progress__bar { background: #c4556a; }
+
+/* Card grids used by portfolios and settings */
+.ujumu-redesign .uj-card-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+}
+
+.ujumu-redesign .uj-card-grid--wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+}
+
+/* Selected client / active selection ring */
+.ujumu-redesign .uj-selected {
+  border-color: color-mix(in srgb, var(--uj-emerald) 46%, var(--uj-panel-border)) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--uj-emerald) 18%, transparent), var(--uj-panel-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ujumu-redesign .uj-panel,
+  .ujumu-redesign .uj-progress__bar {
+    transition: none !important;
+  }
+}
+
+/* Keep long evidence copy scannable in the exception queue. */
+.ujumu-redesign .uj-exception-description {
+  width: 18rem;
+  min-width: 16rem;
+  max-width: 18rem;
+}
+.ujumu-redesign .uj-exception-description__text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.ujumu-redesign .uj-exception-description__note {
+  display: -webkit-box;
+  margin-top: 0.35rem;
+  overflow: hidden;
+  padding-left: 0.5rem;
+  border-left: 2px solid var(--border);
+  font-size: 0.68rem;
+  color: var(--muted-foreground);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* -------------------------------------------------------------------------
+   Remaining-space design completion
+   ------------------------------------------------------------------------- */
+
+/* Shared authenticated finance cards, controls and tables. */
+.ujumu-redesign .ujumu-card,
+.ujumu-redesign .uj-panel {
+  border-radius: 18px;
+  border-color: var(--uj-panel-border);
+  box-shadow: var(--uj-panel-shadow);
+}
+.ujumu-redesign .ujumu-card > [class*="border-b"] {
+  border-color: color-mix(in srgb, var(--border) 72%, transparent);
+}
+.ujumu-redesign .ujumu-card .uj-table-wrap,
+.ujumu-redesign .uj-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.ujumu-redesign .uj-table {
+  min-width: 680px;
+}
+.ujumu-redesign input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.ujumu-redesign textarea,
+.ujumu-redesign select {
+  border-radius: 10px;
+}
+.ujumu-redesign [role="tablist"] {
+  border-radius: 14px;
+}
+/* Pricing comparison: clear hierarchy, restrained emphasis, real plan terms. */
+.ujumu-redesign .pricing-card {
+  border-radius: 20px;
+  border-color: var(--uj-panel-border);
+  box-shadow: var(--uj-panel-shadow);
+  background: var(--card);
+}
+.ujumu-redesign .pricing-card--starter {
+  background: color-mix(in srgb, var(--uj-neutral-bg) 34%, var(--card));
+}
+.ujumu-redesign .pricing-card--professional {
+  border-color: var(--uj-success-border);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--uj-emerald) 13%, transparent), var(--uj-panel-shadow-hover);
+  background: color-mix(in srgb, var(--uj-mint) 24%, var(--card));
+}
+.ujumu-redesign .pricing-card--firm {
+  background: color-mix(in srgb, var(--uj-iris-bg) 22%, var(--card));
+}
+.ujumu-redesign .pricing-card-note {
+  border-color: var(--uj-panel-border);
+  background: color-mix(in srgb, var(--muted) 28%, var(--card));
+}
+.ujumu-redesign .uj-pricing-features > div > div {
+  border-radius: 14px;
+  border-color: var(--uj-panel-border);
+  background: var(--card);
+}
+.ujumu-redesign .pricing-card .rounded-lg.border.px-3.py-2\.5 {
+  border-radius: 999px;
+}
+
+/* A professional invoice register / customer directory should read as ledgers. */
+.ujumu-redesign .invoice-register,
+.ujumu-redesign .customer-directory {
+  border-radius: 18px;
+}
+.ujumu-redesign .uj-receivables-panel .ujumu-card,
+.ujumu-redesign .uj-receivables-panel .uj-panel {
+  border-radius: 16px;
+}
+.ujumu-redesign .uj-receivables-panel [aria-pressed="true"] {
+  border-color: var(--uj-success-border);
+  background: var(--uj-success-bg);
+  color: var(--uj-success-fg);
+}
+.ujumu-redesign .uj-receivables-panel .overflow-x-auto {
+  max-width: 100%;
+  overscroll-behavior-x: contain;
+}
+
+/* Dialogs render in a portal outside the page root, so use one explicit name. */
+.ujumu-dialog {
+  border-color: var(--uj-panel-border);
+  border-radius: 20px;
+  box-shadow: 0 22px 70px rgba(20, 42, 31, 0.2);
+}
+.ujumu-dialog [role="dialog"] {
+  border-radius: inherit;
+}
+.ujumu-dialog input:not([type="checkbox"]),
+.ujumu-dialog textarea,
+.ujumu-dialog select {
+  border-radius: 10px;
+}
+
+/* Authentication and workspace entry are deliberately distinct from the app shell. */
+.ujumu-auth,
+.ujumu-onboarding {
+  color: var(--foreground);
+}
+.ujumu-auth > div,
+.ujumu-onboarding > div,
+.ujumu-onboarding > .ujumu-card {
+  width: min(100%, 34rem);
+}
+.ujumu-auth img[alt="Ujumu"] {
+  height: 7.25rem;
+  max-width: min(100%, 17rem);
+  object-fit: contain;
+}
+.ujumu-auth .ujumu-card,
+.ujumu-onboarding .ujumu-card {
+  border-radius: 22px;
+  border-color: var(--uj-panel-border);
+  box-shadow: var(--uj-panel-shadow-hover);
+}
+.ujumu-auth .ujumu-card > div:first-child,
+.ujumu-onboarding .ujumu-card > div:first-child {
+  padding: 1.75rem 1.75rem 0;
+}
+.ujumu-auth .ujumu-card > div:last-child,
+.ujumu-onboarding .ujumu-card > div:last-child {
+  padding: 1.25rem 1.75rem 1.75rem;
+}
+.ujumu-auth form,
+.ujumu-onboarding form {
+  gap: 1rem;
+}
+.ujumu-auth input,
+.ujumu-onboarding input {
+  min-height: 2.65rem;
+  border-radius: 10px;
+}
+.ujumu-auth button[type="submit"],
+.ujumu-onboarding button[type="submit"] {
+  min-height: 2.7rem;
+  border-radius: 11px;
+}
+
+/* App shell: make the header a crisp working toolbar without changing its controls. */
+.uj-app-shell {
+  isolation: isolate;
+}
+.uj-app-shell .ujumu-top-header {
+  height: 68px;
+  border-color: color-mix(in srgb, var(--border) 86%, #8eb69a 14%);
+  box-shadow: 0 2px 10px rgba(23, 40, 32, 0.025);
+}
+.uj-app-shell .ujumu-sidebar {
+  width: 260px;
+}
+.uj-app-shell .ujumu-sidebar-nav {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--sidebar-foreground) 25%, transparent) transparent;
+}
+.uj-app-shell .ujumu-sidebar-nav::-webkit-scrollbar {
+  width: 6px;
+}
+.uj-app-shell .ujumu-sidebar-nav::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--sidebar-foreground) 22%, transparent);
+}
+.uj-app-shell .ujumu-nav-link {
+  min-height: 40px;
+}
+.uj-app-shell .ujumu-nav-link-active {
+  box-shadow: inset 0 0 0 1px rgba(120, 217, 162, 0.16);
+}
+@media (max-width: 639px) {
+  .uj-app-shell .ujumu-top-header {
+    height: 62px;
+    gap: 0.4rem;
+    padding-inline: 0.65rem;
+  }
+  .uj-app-shell .ujumu-top-header [aria-label="Select active client business"] {
+    min-width: 0;
+    max-width: 10rem;
+    font-size: 0.75rem;
+  }
+}
+
+.ujumu-auth-loading {
+  background: color-mix(in srgb, var(--uj-mint) 18%, var(--background));
+}
+.ujumu-auth-loading > p:first-of-type {
+  margin-top: 0.25rem;
+}
+.ujumu-onboarding .ujumu-card {
+  border-radius: 20px;
+  border-color: var(--uj-panel-border);
+  box-shadow: var(--uj-panel-shadow);
+}
+.ujumu-onboarding .ujumu-card > div:first-child {
+  padding: 1.5rem 1.5rem 0;
+}
+.ujumu-onboarding .ujumu-card > div:last-child {
+  padding: 1.25rem 1.5rem 1.5rem;
+}
+.ujumu-onboarding form input {
+  min-height: 2.65rem;
+  border-radius: 10px;
+}
+.ujumu-redesign .ujumu-card table th {
+  background: color-mix(in srgb, var(--muted) 54%, var(--card));
+  color: var(--muted-foreground);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.ujumu-redesign .ujumu-card table td {
+  border-top-color: color-mix(in srgb, var(--border) 70%, transparent);
+  vertical-align: middle;
+}
+.ujumu-redesign .ujumu-card table tbody tr:hover {
+  background: color-mix(in srgb, var(--uj-mint) 22%, transparent);
+}
+.ujumu-redesign .ujumu-card table .text-right,
+.ujumu-redesign .uj-table .text-right {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 639px) {
+  .ujumu-redesign .ujumu-card,
+  .ujumu-redesign .uj-panel {
+    border-radius: 15px;
+  }
+  .ujumu-redesign .uj-panel__header {
+    padding: 1rem 1rem 0;
+    gap: 0.7rem;
+  }
+  .ujumu-redesign .uj-table {
+    min-width: 640px;
+  }
+  .ujumu-dialog {
+    max-width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 1rem);
+    border-radius: 16px;
+  }
+}
+
+/* Decision workflow emphasis for the matching engine's two primary surfaces. */
+.ujumu-redesign .uj-reconciliation-run-card {
+  border-color: var(--uj-success-border);
+  border-radius: 18px;
+  box-shadow: var(--uj-panel-shadow-hover);
+}
+.ujumu-redesign .uj-reconciliation-run-header {
+  background: color-mix(in srgb, var(--uj-mint) 48%, var(--card));
+}
+.ujumu-redesign .uj-matching-policy-card {
+  border-radius: 18px;
+  border-color: var(--uj-panel-border);
+  box-shadow: var(--uj-panel-shadow);
+}
+.ujumu-redesign .uj-reconciliation-policy-header {
+  border-color: var(--uj-panel-border);
+  background: color-mix(in srgb, var(--muted) 30%, var(--card));
+}
+.ujumu-redesign .uj-reconciliation-run-card input,
+.ujumu-redesign .uj-reconciliation-run-card button {
+  border-radius: 10px;
+}
+
+/* Explicit off-canvas positions for the responsive sidebar. */
+@media (max-width: 1023px) {
+  .uj-app-shell .ujumu-sidebar {
+    transform: none;
+    translate: none;
+    left: 0;
+    transition-property: left;
+    transition-duration: 220ms;
+    transition-timing-function: ease-out;
+  }
+  .uj-app-shell .ujumu-sidebar.-translate-x-full {
+    left: -268px;
+    visibility: hidden;
+  }
+  .uj-app-shell .ujumu-sidebar.translate-x-0 {
+    left: 0;
+    visibility: visible;
+  }
+}
+@media (min-width: 1024px) {
+  .uj-app-shell .ujumu-sidebar {
+    transform: translateX(0);
+  }
+}
+
+/* Match pricing highlights to the established Ujumu semantic palette. */
+.ujumu-redesign .pricing-card--professional {
+  border-top: 4px solid var(--uj-emerald);
+}
+.ujumu-redesign .pricing-card--professional [class*="bg-sky-"] {
+  background: var(--uj-success-bg);
+}
+.ujumu-redesign .pricing-card--professional [class*="text-sky-"] {
+  color: var(--uj-success-fg);
+}
+.ujumu-redesign .pricing-card--professional [class*="border-sky-"] {
+  border-color: var(--uj-success-border);
+}
+.ujumu-redesign .pricing-card--firm {
+  border-top: 4px solid #8f7cb8;
+}
+
+/* Dashboard financial KPI numerals are intentionally compact in the five-card row. */
+/* Bring legacy Card surfaces inside newly redesigned finance pages into one system. */
+.ujumu-redesign .rounded-xl.border.bg-card {
+  border-color: var(--uj-panel-border);
+  border-radius: 16px;
+  box-shadow: var(--uj-panel-shadow);
+}
+.ujumu-redesign .rounded-xl.border.bg-card > [class*="border-b"] {
+  border-color: color-mix(in srgb, var(--border) 72%, transparent);
+}
+.ujumu-redesign .rounded-xl.border.bg-card table th {
+  background: color-mix(in srgb, var(--muted) 55%, var(--card));
+  color: var(--muted-foreground);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.ujumu-redesign .rounded-xl.border.bg-card table td {
+  border-top-color: color-mix(in srgb, var(--border) 72%, transparent);
+  vertical-align: middle;
+}
+.ujumu-redesign .rounded-xl.border.bg-card table tbody tr:hover {
+  background: color-mix(in srgb, var(--uj-mint) 20%, transparent);
+}
+
+/* Keep the Professional tier prominent using Ujumu's green rather than blue. */
+.ujumu-redesign.pricing-page .pricing-card--professional {
+  border-color: var(--uj-success-border);
+  border-top: 4px solid var(--uj-emerald);
+  background: color-mix(in srgb, var(--uj-mint) 26%, var(--card));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--uj-emerald) 12%, transparent), var(--uj-panel-shadow-hover);
+}
+.ujumu-redesign.pricing-page .pricing-card--professional [class*="bg-blue-500"],
+.ujumu-redesign.pricing-page .pricing-card--professional [class*="bg-blue-400"] {
+  background-color: var(--uj-emerald);
+}
+.ujumu-redesign.pricing-page .pricing-card--professional [class*="bg-blue-100"],
+.ujumu-redesign.pricing-page .pricing-card--professional [class*="bg-blue-900"] {
+  background-color: var(--uj-success-bg);
+}
+.ujumu-redesign.pricing-page .pricing-card--professional [class*="text-blue-700"],
+.ujumu-redesign.pricing-page .pricing-card--professional [class*="text-blue-600"],
+.ujumu-redesign.pricing-page .pricing-card--professional [class*="text-blue-800"],
+.ujumu-redesign.pricing-page .pricing-card--professional [class*="text-blue-300"],
+.ujumu-redesign.pricing-page .pricing-card--professional [class*="text-blue-200"] {
+  color: var(--uj-success-fg);
+}
+.ujumu-redesign.pricing-page .pricing-card--professional [class*="border-blue-300"],
+.ujumu-redesign.pricing-page .pricing-card--professional [class*="border-blue-800"] {
+  border-color: var(--uj-success-border);
+}
+.ujumu-redesign.pricing-page .pricing-card--professional .absolute.right-4.top-4 > span {
+  background: var(--uj-success-bg);
+  border-color: var(--uj-success-border);
+  color: var(--uj-success-fg);
+}
+.ujumu-redesign.pricing-page .pricing-card--firm {
+  border-top: 4px solid #8f7cb8;
+}
+.ujumu-redesign.pricing-page .pricing-card--professional .absolute.inset-y-0.left-0,
+.ujumu-redesign.pricing-page .pricing-card--professional .h-px {
+  background-image: none;
+  background-color: var(--uj-success-border);
+}
+
+/* The responsive StatCard size utility otherwise wins over the compact five-column amount. */
+
+
+/* Four-tier pricing preview: calm surfaces, one clear featured plan. */
+.ujumu-redesign.pricing-page .pricing-card--free {
+  background: color-mix(in srgb, var(--uj-neutral-bg) 30%, var(--card));
+}
+.ujumu-redesign.pricing-page .pricing-card--solo {
+  border-color: var(--uj-success-border);
+  background: color-mix(in srgb, var(--uj-mint) 26%, var(--card));
+}
+:root[data-theme="dark"] .ujumu-redesign.pricing-page .pricing-card--solo {
+  border-color: color-mix(in srgb, var(--uj-success-border) 72%, var(--uj-panel-border));
+  background: color-mix(in srgb, var(--uj-mint) 16%, var(--card));
+}
+.ujumu-redesign.pricing-page .pricing-card--practice {
+  border-color: color-mix(in srgb, #7da8dc 56%, var(--uj-panel-border));
+  border-top: 4px solid #4b86d1;
+  background: color-mix(in srgb, #eaf2fc 28%, var(--card));
+  box-shadow: 0 0 0 1px color-mix(in srgb, #4b86d1 12%, transparent), var(--uj-panel-shadow-hover);
+}
+:root[data-theme="dark"] .ujumu-redesign.pricing-page .pricing-card--practice {
+  border-color: color-mix(in srgb, #4779b7 50%, var(--uj-panel-border));
+  background: color-mix(in srgb, #21334c 38%, var(--card));
+}
+.ujumu-redesign.pricing-page .pricing-card--practice .absolute.inset-y-0.left-0,
+.ujumu-redesign.pricing-page .pricing-card--practice .h-px {
+  background-image: none;
+  background-color: color-mix(in srgb, #7da8dc 56%, var(--uj-panel-border));
+}
+.ujumu-redesign.pricing-page .pricing-card--firm {
+  border-color: color-mix(in srgb, var(--uj-iris-border) 74%, var(--uj-panel-border));
+  background: color-mix(in srgb, var(--uj-iris-bg) 22%, var(--card));
+}

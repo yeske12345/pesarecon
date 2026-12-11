@@ -4,13 +4,13 @@ import type { CreateClientBusinessInput } from "@ujumu/shared";
 import { Archive, Building2, Check, CreditCard, Trash2 } from "lucide-react";
 import type { BusinessMembershipRole } from "@ujumu/shared";
 import { PageHeader } from "@/components/common/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
+import { ErrorState, LoadingState } from "@/components/common/StateViews";
 import { PaymentAccountTypeBadge } from "@/components/common/StatusBadge";
+import { UjumuEmpty, UjumuPanel, UjumuPanelHeader, UjumuPill } from "@/components/design/ujumu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { apiRequest } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 import { AddBusinessDialog } from "../components/AddBusinessDialog";
 import { AddPaymentAccountDialog } from "../components/AddPaymentAccountDialog";
 import { EditPaymentAccountDialog } from "../components/EditPaymentAccountDialog";
@@ -110,66 +110,143 @@ export function BusinessesPage() {
   if (workspacesQuery.isError || businessesQuery.isError) return <ErrorState onRetry={() => { void workspacesQuery.refetch(); void businessesQuery.refetch(); }} />;
 
   return (
-    <div className="space-y-6">
+    <div className="ujumu-redesign space-y-6">
       <PageHeader title="Client Businesses" description="Manage client businesses and their M-Pesa payment accounts." badge={<Badge variant="success">Live workspace data</Badge>} actions={isWorkspaceOwner ? <AddBusinessDialog onCreate={createBusiness} /> : undefined} />
 
-      <section className="relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-[#d6e7dc] bg-[linear-gradient(110deg,#ffffff_0%,#f4faf6_100%)] dark:border-[#34473c] dark:bg-[linear-gradient(110deg,#1a2420_0%,#202d27_100%)] p-5 shadow-[0_3px_12px_rgba(23,40,32,0.035)] sm:flex-row sm:items-center sm:justify-between sm:p-6">
-        <span className="absolute bottom-0 left-0 top-0 w-[3px] bg-[#00A859]" aria-hidden="true" />
-        <div className="space-y-1">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#008F4C] dark:text-[#75d99d]">Your client portfolio</p>
-          <h2 className="text-base font-semibold tracking-tight text-foreground">Every client, with its own financial workspace.</h2>
-          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">Keep payment accounts and financial records organised separately for each business.</p>
+      <UjumuPanel tint="mint" className="overflow-hidden">
+        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div className="min-w-0 space-y-1.5">
+            <p className="uj-eyebrow">Your client portfolio</p>
+            <h2 className="text-lg font-semibold tracking-tight text-foreground">Every client, with its own financial workspace.</h2>
+            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">Keep payment accounts and financial records organised separately for each business.</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-3 rounded-2xl border border-[var(--uj-success-border)] bg-card/80 px-4 py-3">
+            <span className="font-financial text-2xl font-semibold tracking-tight text-foreground">{businesses.length}</span>
+            <span className="max-w-[92px] text-[11px] leading-snug text-muted-foreground">{businesses.length === 1 ? "active client business" : "active client businesses"}</span>
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-3 rounded-lg border border-border/70 bg-card px-4 py-3">
-          <span className="font-financial text-2xl font-semibold tracking-tight text-foreground">{businesses.length}</span>
-          <span className="max-w-[90px] text-[11px] leading-snug text-muted-foreground">{businesses.length === 1 ? "active client business" : "active client businesses"}</span>
-        </div>
-      </section>
+      </UjumuPanel>
 
       {businesses.length === 0 ? (
-        <EmptyState title="Your first client workspace starts here" description="Add a client business to keep its M-Pesa accounts, imports and reconciliation history organised in one place." icon={<Building2 className="h-5 w-5" aria-hidden="true" />} />
+        <UjumuEmpty
+          icon={<Building2 className="h-5 w-5" aria-hidden="true" />}
+          title="Your first client workspace starts here"
+          description="Add a client business to keep its M-Pesa accounts, imports and reconciliation history organised in one place."
+          action={isWorkspaceOwner ? <AddBusinessDialog onCreate={createBusiness} /> : undefined}
+        />
       ) : (
-        <section aria-label="Client business list" className="ujumu-scroll-region max-h-[min(65vh,720px)] grid gap-4 overflow-y-auto overscroll-contain p-3 md:grid-cols-2 xl:grid-cols-3">
+        <section aria-label="Client business list" className="uj-card-grid">
           {businesses.map((business) => {
             const isCurrent = business.id === selectedBusinessId;
             const canManage = business.accessRole === "WORKSPACE_OWNER" || business.accessRole === "BUSINESS_ADMIN";
             return (
-              <Card key={business.id} className={isCurrent ? "overflow-hidden border-[#00A859]/45 shadow-[0_4px_18px_rgba(0,168,89,0.10)]" : "overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 dark:hover:border-[#456b53] hover:shadow-md"}>
-                <div className={isCurrent ? "h-1 bg-[#00A859]" : "h-1 bg-muted"} aria-hidden="true" />
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-start gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#00A859]/10 text-[#008F4C] dark:text-[#75d99d]">
-                        <Building2 className="h-[18px] w-[18px]" aria-hidden="true" />
-                      </div>
-                      <div className="min-w-0 space-y-1">
-                        <CardTitle className="truncate text-sm">{business.name}</CardTitle>
-                        <CardDescription>{business.registrationNumber ?? "Registration details not added"}</CardDescription>
-                      </div>
+              <UjumuPanel key={business.id} className={cn("flex h-full flex-col p-5", isCurrent && "uj-selected")}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="uj-panel__icon">
+                      <Building2 aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm font-semibold text-foreground">{business.name}</h3>
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">{business.registrationNumber ?? "Registration details not added"}</p>
                     </div>
-                    {isCurrent ? <Badge variant="success">Selected</Badge> : <Badge variant="neutral">Active</Badge>}
                   </div>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <Button variant={isCurrent ? "secondary" : "outline"} size="sm" className="w-full" onClick={() => setSelectedBusinessId(business.id)} disabled={isCurrent}>
+                  {isCurrent ? <UjumuPill tone="success">Selected</UjumuPill> : <UjumuPill tone="neutral">Active</UjumuPill>}
+                </div>
+
+                <div className="mt-4 flex items-center justify-between gap-2 rounded-xl bg-[var(--uj-neutral-bg)] px-3 py-2 text-[11px] text-muted-foreground">
+                  <span>Reporting currency</span>
+                  <span className="font-financial font-semibold text-foreground">{business.currency}</span>
+                </div>
+
+                <div className="mt-auto space-y-2 pt-4">
+                  <Button variant={isCurrent ? "secondary" : "default"} size="sm" className="w-full" onClick={() => setSelectedBusinessId(business.id)} disabled={isCurrent}>
                     {isCurrent ? <><Check className="h-3.5 w-3.5" />Current workspace</> : "Open client workspace"}
                   </Button>
                   {canManage && (
-                    <div className="flex flex-wrap items-center gap-1 border-t border-border/70 pt-2">
+                    <div className="flex flex-wrap items-center justify-end gap-1 border-t border-border/60 pt-2">
                       <EditBusinessDialog business={{ id: business.id, name: business.name, registrationNumber: business.registrationNumber ?? null }} onSave={(values) => updateBusiness(business.id, values)} />
                       <Button size="sm" variant="ghost" onClick={() => void archiveBusiness(business.id, business.name)}><Archive className="h-3.5 w-3.5" />Archive</Button>
                     </div>
                   )}
-                </CardContent>
-              </Card>
+                </div>
+              </UjumuPanel>
             );
           })}
         </section>
       )}
 
-      {archivedBusinesses.length > 0 && <Card><CardHeader><CardTitle>Archived Client Businesses</CardTitle><CardDescription>Archived businesses are hidden from normal work, but their financial history is retained. Restore one if you need it again.</CardDescription></CardHeader><CardContent className="ujumu-scroll-region max-h-[min(50vh,560px)] space-y-2 overflow-y-auto overscroll-contain p-3">{archivedBusinesses.map((business) => <div key={business.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3"><div><p className="text-sm font-medium">{business.name}</p><p className="text-xs text-muted-foreground">Archived · Existing records retained</p></div>{(business.accessRole === "WORKSPACE_OWNER" || business.accessRole === "BUSINESS_ADMIN") && <div className="flex items-center gap-2"><Button size="sm" variant="outline" onClick={() => void restoreBusiness(business.id, business.name)}>Restore business</Button><Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => void deleteBusiness(business.id, business.name)}><Trash2 className="h-3.5 w-3.5" />Delete permanently</Button></div>}</div>)}</CardContent></Card>}
+      {archivedBusinesses.length > 0 && (
+        <UjumuPanel>
+          <UjumuPanelHeader
+            title="Archived Client Businesses"
+            description="Archived businesses are hidden from normal work, but their financial history is retained. Restore one if you need it again."
+          />
+          <div className="space-y-2 p-5 pt-4">
+            {archivedBusinesses.map((business) => (
+              <div key={business.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card px-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{business.name}</p>
+                  <p className="text-xs text-muted-foreground">Archived · Existing records retained</p>
+                </div>
+                {(business.accessRole === "WORKSPACE_OWNER" || business.accessRole === "BUSINESS_ADMIN") && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button size="sm" variant="outline" onClick={() => void restoreBusiness(business.id, business.name)}>Restore business</Button>
+                    <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => void deleteBusiness(business.id, business.name)}><Trash2 className="h-3.5 w-3.5" />Delete permanently</Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </UjumuPanel>
+      )}
 
-      {selectedBusiness.id !== "none" && <Card><CardHeader className="border-b border-border/70 pb-4"><div className="flex items-center gap-2"><CreditCard className="h-4 w-4 text-primary" aria-hidden="true" /><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>Payment Accounts: {selectedBusiness.name}</CardTitle><CardDescription>Payment channels registered to this client business. Correct account types and labels, or deactivate old channels. Identifiers stay fixed to protect historical links.</CardDescription></div>{canManageBusiness && <AddPaymentAccountDialog onCreate={createPaymentAccount} />}</div></div></CardHeader><CardContent className="p-0">{accountsQuery.isPending ? <div className="p-6"><LoadingState label="Loading payment accounts..." /></div> : accountsQuery.isError ? <div className="p-6"><ErrorState onRetry={() => void accountsQuery.refetch()} /></div> : !accountsQuery.data?.length ? <div className="p-6"><EmptyState title="No payment accounts configured" description="This business has no M-Pesa payment accounts yet." /></div> : <Table><TableHeader><TableRow><TableHead>Account Label</TableHead><TableHead>Type</TableHead><TableHead>Identifier / Shortcode</TableHead><TableHead>Status</TableHead>{canManageBusiness && <TableHead className="text-right">Actions</TableHead>}</TableRow></TableHeader><TableBody>{accountsQuery.data.map((account) => <TableRow key={account.id}><TableCell className="font-medium text-foreground">{account.label}</TableCell><TableCell><PaymentAccountTypeBadge type={account.type} /></TableCell><TableCell className="font-financial text-xs text-muted-foreground">{account.identifier}</TableCell><TableCell><Badge variant={account.isActive ? "success" : "neutral"}>{account.isActive ? "Active" : "Inactive"}</Badge></TableCell>{canManageBusiness && <TableCell className="text-right"><div className="flex justify-end gap-2"><EditPaymentAccountDialog account={account} onSave={(changes) => updatePaymentAccount(account.id, changes)} /><Button size="sm" variant="ghost" onClick={() => { const next = !account.isActive; if (next || window.confirm("Deactivate " + account.label + "? Existing imported transactions and history will be retained, but this account will no longer be selectable for new imports.")) void updatePaymentAccount(account.id, { isActive: next }); }}>{account.isActive ? "Deactivate" : "Reactivate"}</Button></div></TableCell>}</TableRow>)}</TableBody></Table>}</CardContent></Card>}
+      {selectedBusiness.id !== "none" && (
+        <UjumuPanel className="overflow-hidden">
+          <UjumuPanelHeader
+            icon={<CreditCard aria-hidden="true" />}
+            title={`Payment Accounts: ${selectedBusiness.name}`}
+            description="Payment channels registered to this client business. Correct account types and labels, or deactivate old channels. Identifiers stay fixed to protect historical links."
+            action={canManageBusiness ? <AddPaymentAccountDialog onCreate={createPaymentAccount} /> : undefined}
+          />
+          <div className="mt-4 border-t border-border/60">
+            {accountsQuery.isPending ? <div className="p-5"><LoadingState label="Loading payment accounts..." /></div>
+              : accountsQuery.isError ? <div className="p-5"><ErrorState onRetry={() => void accountsQuery.refetch()} /></div>
+              : !accountsQuery.data?.length ? <div className="p-5"><UjumuEmpty title="No payment accounts configured" description="This business has no M-Pesa payment accounts yet." /></div>
+              : <div className="uj-table-wrap">
+                <table className="uj-table">
+                  <thead>
+                    <tr>
+                      <th>Account Label</th>
+                      <th>Type</th>
+                      <th>Identifier / Shortcode</th>
+                      <th>Status</th>
+                      {canManageBusiness && <th className="text-right">Actions</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {accountsQuery.data.map((account) => (
+                      <tr key={account.id}>
+                        <td className="font-medium text-foreground">{account.label}</td>
+                        <td><PaymentAccountTypeBadge type={account.type} /></td>
+                        <td className="uj-mono text-xs text-muted-foreground">{account.identifier}</td>
+                        <td><UjumuPill tone={account.isActive ? "success" : "neutral"}>{account.isActive ? "Active" : "Inactive"}</UjumuPill></td>
+                        {canManageBusiness && (
+                          <td>
+                            <div className="flex justify-end gap-2">
+                              <EditPaymentAccountDialog account={account} onSave={(changes) => updatePaymentAccount(account.id, changes)} />
+                              <Button size="sm" variant="ghost" onClick={() => { const next = !account.isActive; if (next || window.confirm("Deactivate " + account.label + "? Existing imported transactions and history will be retained, but this account will no longer be selectable for new imports.")) void updatePaymentAccount(account.id, { isActive: next }); }}>{account.isActive ? "Deactivate" : "Reactivate"}</Button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>}
+          </div>
+        </UjumuPanel>
+      )}
 
       {selectedBusiness.id !== "none" && canManageMembers && <BusinessMembershipManager
         members={businessMembersQuery.data ?? []}

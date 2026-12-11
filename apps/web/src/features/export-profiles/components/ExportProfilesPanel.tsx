@@ -1,9 +1,8 @@
 import * as React from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Download, FileSpreadsheet } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { UjumuEmpty, UjumuPanel, UjumuPanelHeader, UjumuPill, UjumuToolbar } from "@/components/design/ujumu";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ErrorState, LoadingState } from "@/components/common/StateViews";
@@ -82,17 +81,14 @@ export function ExportProfilesPanel() {
   const selectedEntitySupported = selectedProfile?.entities.includes(entity) ?? false;
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted text-foreground"><FileSpreadsheet className="h-4 w-4" /></div>
-          <div>
-            <CardTitle>Accounting software exports</CardTitle>
-            <CardDescription>Prepare business-scoped CSV files for your accounting workflow. These downloads do not connect or sync accounts.</CardDescription>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
+    <UjumuPanel>
+      <UjumuPanelHeader
+        icon={<FileSpreadsheet />}
+        eyebrow="Accounting exports"
+        title="Accounting software exports"
+        description="Prepare business-scoped CSV files for your accounting workflow. These downloads do not connect or sync accounts."
+      />
+      <div className="space-y-4 p-5 pt-4">
         {businessLoading ? <LoadingState label="Loading client business..." /> : isUnavailable ? (
           <ErrorState title="Client business unavailable" description="The business directory could not be retrieved." onRetry={retryBusinessDirectory} />
         ) : !selectedBusinessId ? (
@@ -102,20 +98,20 @@ export function ExportProfilesPanel() {
         ) : profiles.data ? (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="neutral">{selectedBusiness.name}</Badge>
-              <Badge variant="demo">CSV reference export</Badge>
+              <UjumuPill tone="neutral">{selectedBusiness.name}</UjumuPill>
+              <UjumuPill tone="iris">CSV reference export</UjumuPill>
               {(["EXPENSES", "INVOICES", "PAYMENTS"] as const).map((item) => (
-                <Badge key={item} variant="neutral">{item.toLowerCase()}: {profiles.data.counts[item].toLocaleString("en-KE")}</Badge>
+                <UjumuPill key={item} tone="neutral">{item.toLowerCase()}: {profiles.data.counts[item].toLocaleString("en-KE")}</UjumuPill>
               ))}
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <label className="grid gap-1.5 text-xs font-medium">Accounting profile
+            <UjumuToolbar className="sm:items-end">
+              <label className="grid flex-[1_1_12rem] gap-1.5 text-[11px] font-medium text-muted-foreground">Accounting profile
                 <Select value={profile} onValueChange={(value) => { setProfile(value as ExportProfileId); download.reset(); }}>
                   <SelectTrigger aria-label="Accounting export profile"><SelectValue /></SelectTrigger>
                   <SelectContent>{profiles.data.profiles.map((item) => <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>)}</SelectContent>
                 </Select>
               </label>
-              <label className="grid gap-1.5 text-xs font-medium">Records
+              <label className="grid flex-[1_1_11rem] gap-1.5 text-[11px] font-medium text-muted-foreground">Records
                 <Select value={entity} onValueChange={(value) => { setEntity(value as ExportEntity); download.reset(); }}>
                   <SelectTrigger aria-label="Export record type"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -125,12 +121,12 @@ export function ExportProfilesPanel() {
                   </SelectContent>
                 </Select>
               </label>
-              <label className="grid gap-1.5 text-xs font-medium">From date<Input type="date" value={from} onChange={(event) => { setFrom(event.target.value); download.reset(); }} /></label>
-              <label className="grid gap-1.5 text-xs font-medium">To date<Input type="date" value={to} onChange={(event) => { setTo(event.target.value); download.reset(); }} /></label>
-            </div>
+              <label className="grid flex-[1_1_9rem] gap-1.5 text-[11px] font-medium text-muted-foreground">From date<Input type="date" value={from} onChange={(event) => { setFrom(event.target.value); download.reset(); }} /></label>
+              <label className="grid flex-[1_1_9rem] gap-1.5 text-[11px] font-medium text-muted-foreground">To date<Input type="date" value={to} onChange={(event) => { setTo(event.target.value); download.reset(); }} /></label>
+            </UjumuToolbar>
             {rangeInvalid ? <p role="alert" className="text-sm text-destructive">The end date must be on or after the start date.</p> : null}
             {selectedProfile ? (
-              <div className="rounded-lg border bg-muted/30 p-3">
+              <div className="rounded-xl border border-border/70 bg-muted/30 p-4">
                 <p className="text-sm font-medium">{selectedProfile.label}</p>
                 <p className="mt-1 text-xs text-muted-foreground">{selectedProfile.description}</p>
                 <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-muted-foreground">{selectedProfile.limitations.map((item) => <li key={item}>{item}</li>)}</ul>
@@ -152,19 +148,19 @@ export function ExportProfilesPanel() {
                 {download.isError ? <p role="alert" className="text-sm text-destructive">{download.error.message}</p> : null}
                 {download.isSuccess ? <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">Downloaded {download.data}. No records were marked as synced.</p> : null}
                 {preview.data.sampleRows.length ? (
-                  <div className="overflow-x-auto rounded-lg border">
-                    <table className="min-w-full text-left text-xs">
+                  <div className="uj-table-wrap rounded-xl border border-border/70">
+                    <table className="uj-table">
                       <thead className="bg-muted/70"><tr>{preview.data.columns.map((column) => <th key={column.key} title={column.description} className="whitespace-nowrap px-3 py-2 font-semibold">{column.header}</th>)}</tr></thead>
                       <tbody>{preview.data.sampleRows.map((row, index) => <tr key={index} className="border-t">{preview.data.columns.map((column) => <td key={column.key} className="max-w-56 truncate whitespace-nowrap px-3 py-2">{row[column.key] ?? ""}</td>)}</tr>)}</tbody>
                     </table>
                   </div>
-                ) : <p className="rounded-md border border-dashed p-4 text-center text-xs text-muted-foreground">No records match this selection and date range.</p>}
+                ) : <UjumuEmpty title="No records match this selection" description="Try another profile, record type or date range." />}
                 <p className="text-[11px] text-muted-foreground">Hover a column heading for its meaning. CSV content is escaped for spreadsheet formula injection. Payment exports are allocation-grain and should not be summed as whole-transaction totals without considering their allocation fields.</p>
               </div>
             ) : null}
           </>
         ) : null}
-      </CardContent>
-    </Card>
+      </div>
+    </UjumuPanel>
   );
 }

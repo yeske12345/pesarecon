@@ -23,6 +23,8 @@ import {
 } from "./columns.js";
 import { users } from "./identity.js";
 import { businesses, workspaces } from "./workspaces.js";
+import { expenses } from "./expenses.js";
+import { invoices } from "./invoices.js";
 
 export const accountantImportBatches = pgTable(
   "accountant_import_batches",
@@ -181,6 +183,74 @@ export const monthEndCloses = pgTable(
     check("month_end_closes_status_check", sql.raw("status IN ('NOT_STARTED','IN_REVIEW','READY_FOR_FILING','CHANGES_REQUESTED','APPROVED','CLOSED')")),
     index("month_end_closes_workspace_period_idx").on(table.workspaceId, table.period),
     index("month_end_closes_business_period_idx").on(table.businessId, table.period),
+  ]
+);
+
+/** Human-confirmed one-to-one bank statement matches. These records are evidence links only: they never create allocations or post money. */
+export const bankReconciliationMatches = pgTable(
+  "bank_reconciliation_matches",
+  {
+    id: uuidPrimaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    businessId: uuid("business_id").notNull(),
+    period: varchar("period", { length: 7 }).notNull(),
+    bankEntryId: uuid("bank_entry_id").notNull(),
+    targetType: varchar("target_type", { length: 16 }).notNull(),
+    invoiceId: uuid("invoice_id"),
+    expenseId: uuid("expense_id"),
+    status: varchar("status", { length: 16 }).notNull().default("CONFIRMED"),
+    note: varchar("note", { length: 2_000 }).notNull(),
+    matchedBy: uuid("matched_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+    matchedAt: nullableTimestampColumn("matched_at"),
+    unlinkedBy: uuid("unlinked_by").references(() => users.id, { onDelete: "restrict" }),
+    unlinkedAt: nullableTimestampColumn("unlinked_at"),
+    unlinkReason: varchar("unlink_reason", { length: 2_000 }),
+    createdAt: createdAtColumn(),
+    updatedAt: updatedAtColumn(),
+  },
+  (table) => [
+    unique("bank_reconciliation_matches_business_id_id_unique").on(table.businessId, table.id),
+    foreignKey({
+      name: "bank_reconciliation_matches_workspace_business_fk",
+      columns: [table.workspaceId, table.businessId],
+      foreignColumns: [businesses.workspaceId, businesses.id],
+    }),
+    foreignKey({
+      name: "bank_reconciliation_matches_business_bank_entry_fk",
+      columns: [table.businessId, table.bankEntryId],
+      foreignColumns: [bankStatementEntries.businessId, bankStatementEntries.id],
+    }),
+    foreignKey({
+      name: "bank_reconciliation_matches_business_invoice_fk",
+      columns: [table.businessId, table.invoiceId],
+      foreignColumns: [invoices.businessId, invoices.id],
+    }),
+    foreignKey({
+      name: "bank_reconciliation_matches_business_expense_fk",
+      columns: [table.businessId, table.expenseId],
+      foreignColumns: [expenses.businessId, expenses.id],
+    }),
+    check("bank_reconciliation_matches_period_check", sql.raw("period ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'")),
+    check(
+      "bank_reconciliation_matches_target_check",
+      sql.raw("(target_type = 'INVOICE' AND invoice_id IS NOT NULL AND expense_id IS NULL) OR (target_type = 'EXPENSE' AND invoice_id IS NULL AND expense_id IS NOT NULL)")
+    ),
+    check(
+      "bank_reconciliation_matches_status_check",
+      sql.raw("(status = 'CONFIRMED' AND matched_at IS NOT NULL AND unlinked_at IS NULL AND unlinked_by IS NULL AND unlink_reason IS NULL) OR (status = 'UNLINKED' AND matched_at IS NOT NULL AND unlinked_at IS NOT NULL AND unlinked_by IS NOT NULL AND length(btrim(unlink_reason)) >= 4)")
+    ),
+    check("bank_reconciliation_matches_note_check", sql.raw("length(btrim(note)) >= 4")),
+    uniqueIndex("bank_reconciliation_matches_active_bank_unique")
+      .on(table.businessId, table.bankEntryId)
+      .where(sql.raw("status = 'CONFIRMED'")),
+    uniqueIndex("bank_reconciliation_matches_active_invoice_unique")
+      .on(table.businessId, table.invoiceId)
+      .where(sql.raw("status = 'CONFIRMED' AND invoice_id IS NOT NULL")),
+    uniqueIndex("bank_reconciliation_matches_active_expense_unique")
+      .on(table.businessId, table.expenseId)
+      .where(sql.raw("status = 'CONFIRMED' AND expense_id IS NOT NULL")),
+    index("bank_reconciliation_matches_business_period_idx").on(table.businessId, table.period, table.status),
+    index("bank_reconciliation_matches_workspace_period_idx").on(table.workspaceId, table.period, table.status),
   ]
 );
 

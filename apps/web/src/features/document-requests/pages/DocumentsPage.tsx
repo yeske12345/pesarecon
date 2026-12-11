@@ -2,10 +2,10 @@ import * as React from "react";
 import { Copy, FileKey2, FilePlus2, FolderOpen, RefreshCw, ShieldOff, Upload } from "lucide-react";
 import { DOCUMENT_ALLOWED_CONTENT_TYPES, DOCUMENT_CATEGORIES, type DocumentAllowedContentType, type DocumentCategory } from "@ujumu/shared";
 import { PageHeader } from "@/components/common/PageHeader";
-import { BusinessRequiredState, EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
+import { BusinessRequiredState, ErrorState, LoadingState } from "@/components/common/StateViews";
+import { UjumuEmpty, UjumuPanel, UjumuPanelHeader, UjumuPill, UjumuTrustStrip } from "@/components/design/ujumu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -48,9 +48,9 @@ function formatBytes(value: number): string {
 }
 
 function statusBadge(status: string) {
-  if (status === "ACTIVE") return <Badge variant="success">Active</Badge>;
-  if (status === "EXPIRED") return <Badge variant="warning">Expired</Badge>;
-  return <Badge variant="neutral">Revoked</Badge>;
+  if (status === "ACTIVE") return <UjumuPill tone="success">Active</UjumuPill>;
+  if (status === "EXPIRED") return <UjumuPill tone="review">Expired</UjumuPill>;
+  return <UjumuPill tone="neutral">Revoked</UjumuPill>;
 }
 
 export function DocumentsPage() {
@@ -127,7 +127,7 @@ export function DocumentsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="ujumu-redesign space-y-6">
       <PageHeader
         title="Client Documents"
         description={`Request and collect supporting evidence for ${selectedBusiness.name} without giving clients access to the workspace.`}
@@ -135,24 +135,21 @@ export function DocumentsPage() {
         actions={canWrite ? <Button onClick={() => setShowForm((value) => !value)}><FilePlus2 className="h-4 w-4" />New document request</Button> : undefined}
       />
 
-      <Card className="border-dashed">
-        <CardContent className="flex items-start gap-3 py-4 text-xs leading-relaxed text-muted-foreground">
-          <ShieldOff className="mt-0.5 h-4 w-4 shrink-0 text-[#008F4C]" />
-          <p>Each link opens only one request-scoped upload page. It never reveals invoices, balances, reconciliation results or other client records. Uploaded files are evidence only and do not trigger imports, matching, payments or posting.</p>
-        </CardContent>
-      </Card>
+      <UjumuTrustStrip icon={<ShieldOff />} title="Request-scoped, upload-only links">
+        Each link opens only one request-scoped upload page. It never reveals invoices, balances, reconciliation results or other client records. Uploaded files are evidence only and do not trigger imports, matching, payments or posting.
+      </UjumuTrustStrip>
 
       {issuedLink ? (
-        <Card className="border-[#9dceb0] bg-accent/40">
-          <CardHeader><CardTitle>Share the secure upload link</CardTitle><CardDescription>This link is shown only now. Regenerate it later if you need another copy.</CardDescription></CardHeader>
-          <CardContent className="space-y-3">
-            <code className="block break-all rounded-md border bg-card p-3 text-xs">{issuedLink}</code>
+        <UjumuPanel tint="mint">
+          <UjumuPanelHeader title="Share the secure upload link" description="This link is shown only now. Regenerate it later if you need another copy." />
+          <div className="space-y-3 p-5 pt-4">
+            <code className="block break-all rounded-xl border border-border/70 bg-card p-3 text-xs">{issuedLink}</code>
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" onClick={() => void copy(issuedLink)}><Copy className="h-4 w-4" />Copy link</Button>
               <Button type="button" variant="ghost" onClick={() => setIssuedLink(null)}>Dismiss</Button>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </UjumuPanel>
       ) : null}
 
       {isLoading ? (
@@ -162,9 +159,9 @@ export function DocumentsPage() {
       ) : !selectedBusinessId ? (
         <BusinessRequiredState title="Add a client business to request documents" description="Document requests belong to a client business and accounting period." />
       ) : showForm ? (
-        <Card>
-          <CardHeader><CardTitle>New document request</CardTitle><CardDescription>Define exactly what evidence is needed, who it is for and when the link expires.</CardDescription></CardHeader>
-          <CardContent>
+        <UjumuPanel>
+          <UjumuPanelHeader icon={<FilePlus2 />} title="New document request" description="Define exactly what evidence is needed, who it is for and when the link expires." />
+          <div className="p-5 pt-4">
             <form className="grid gap-4" onSubmit={submit}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5"><Label htmlFor="doc-title">Request title</Label><Input id="doc-title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required placeholder="November M-Pesa statement" /></div>
@@ -197,30 +194,28 @@ export function DocumentsPage() {
                 <Button type="button" variant="ghost" onClick={() => { setShowForm(false); resetForm(); }}>Cancel</Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
+          </div>
+        </UjumuPanel>
       ) : null}
 
       {selectedBusinessId ? (
-        <Card>
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div><CardTitle>Document requests</CardTitle><CardDescription>Scoped, expiring upload links for this client business.</CardDescription></div>
-              <div className="flex flex-wrap gap-2">
-                <Input aria-label="Search requests" placeholder="Search title or customer" value={search} onChange={(event) => setSearch(event.target.value)} className="w-52" />
-                <Select value={statusFilter} onValueChange={setStatusFilter}><SelectTrigger className="w-36" aria-label="Filter request status"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ALL">All statuses</SelectItem><SelectItem value="ACTIVE">Active</SelectItem><SelectItem value="REVOKED">Revoked</SelectItem><SelectItem value="EXPIRED">Expired</SelectItem></SelectContent></Select>
-              </div>
+        <UjumuPanel>
+          <div className="flex flex-wrap items-center justify-between gap-3 p-5 pb-4">
+            <div><p className="uj-eyebrow">Secure collection</p><h2 className="uj-panel__title">Document requests</h2><p className="uj-panel__description">Scoped, expiring upload links for this client business.</p></div>
+            <div className="flex flex-wrap gap-2">
+              <Input aria-label="Search requests" placeholder="Search title or customer" value={search} onChange={(event) => setSearch(event.target.value)} className="w-52" />
+              <Select value={statusFilter} onValueChange={setStatusFilter}><SelectTrigger className="w-36" aria-label="Filter request status"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ALL">All statuses</SelectItem><SelectItem value="ACTIVE">Active</SelectItem><SelectItem value="REVOKED">Revoked</SelectItem><SelectItem value="EXPIRED">Expired</SelectItem></SelectContent></Select>
             </div>
-          </CardHeader>
-          <CardContent>
+          </div>
+          <div className="border-t border-border/60 p-5">
             {requests.isPending ? <LoadingState label="Loading document requests..." /> : requests.isError ? (
               <ErrorState onRetry={() => void requests.refetch()} />
             ) : !requests.data?.requests.length ? (
-              <EmptyState title="No document requests yet" description="Create a request to send a client a narrow, expiring upload link." icon={<FolderOpen className="h-5 w-5" />} action={canWrite ? <Button size="sm" onClick={() => setShowForm(true)}><FilePlus2 className="h-4 w-4" />New request</Button> : undefined} />
+              <UjumuEmpty title="No document requests yet" description="Create a request to send a client a narrow, expiring upload link." icon={<FolderOpen className="h-5 w-5" />} action={canWrite ? <Button size="sm" onClick={() => setShowForm(true)}><FilePlus2 className="h-4 w-4" />New request</Button> : undefined} />
             ) : (
               <div className="space-y-3">
                 {requests.data.requests.map((request) => (
-                  <div key={request.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div key={request.id} className="flex flex-col gap-3 rounded-xl border border-border/70 bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2"><span className="truncate text-sm font-semibold">{request.title}</span>{statusBadge(request.status)}</div>
                       <p className="text-xs text-muted-foreground">{CATEGORY_LABELS[request.documentCategory]}{request.period ? ` · ${request.period}` : ""}{request.dueDate ? ` · due ${request.dueDate}` : ""} · {request.uploadCount}/{request.maxUploads} uploaded · max {formatBytes(request.maxFileSizeBytes)}</p>
@@ -241,8 +236,8 @@ export function DocumentsPage() {
                 {copyMessage ? <p role="status" className="text-xs text-muted-foreground">{copyMessage}</p> : null}
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </UjumuPanel>
       ) : null}
     </div>
   );

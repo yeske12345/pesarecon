@@ -4,6 +4,7 @@ export {
   type AuthService,
   type AuthServiceOptions,
   type AuthSessionResult,
+  type PasswordResetEmailSender,
 } from "./auth.service.js";
 export {
   createPostgresAuthRepository,
@@ -14,10 +15,14 @@ export {
 } from "./auth.repository.js";
 export { UnauthorizedError } from "./auth.errors.js";
 export {
+  forgotPasswordBodySchema,
   loginBodySchema,
   registerBodySchema,
+  resetPasswordBodySchema,
+  type ForgotPasswordBody,
   type LoginBody,
   type RegisterBody,
+  type ResetPasswordBody,
 } from "./auth.schemas.js";
 export { hashPassword, verifyPassword } from "./password.js";
 export {

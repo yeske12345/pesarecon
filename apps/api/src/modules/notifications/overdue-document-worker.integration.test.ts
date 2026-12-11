@@ -74,6 +74,64 @@ describeWithDatabase("overdue document worker PostgreSQL integration", () => {
       expect(dispatched).toHaveLength(2);
       expect(webhookEvents).toHaveLength(2);
       expect(new Set(webhookEvents).size).toBe(2);
+
+      // Repeated failures must leave an auditable terminal state after the retry cap.
+      const [terminalRow] = await database.sql<{ id: string }[]>`
+        INSERT INTO document_requests
+          (business_id,title,document_category,due_date,allowed_content_types,max_file_size_bytes,max_uploads,
+            token_hash,status,expires_at,created_by)
+        VALUES (${businessId},'Retry limit exhausted','OTHER',${dueDate},${["application/pdf"]}::text[],
+          1000000,5,${randomUUID().replaceAll("-", "").padEnd(64, "0")},'ACTIVE',
+          now()+interval '30 days',${userId})
+        RETURNING id
+      `;
+      requestIds.push(terminalRow!.id);
+      const alwaysFailingNotifications = {
+        dispatch: async () => { throw new Error("notification unavailable"); },
+      } as unknown as NotificationsService;
+      const terminalWorker = createOverdueDocumentRequestWorker(
+        database,
+        alwaysFailingNotifications,
+        { async publish() { return true; } } as unknown as WebhookPublisher,
+        { batchSize: 1, now: () => new Date() }
+      );
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        await expect(terminalWorker.runBatch()).resolves.toBe(1);
+      }
+      await expect(terminalWorker.runBatch()).resolves.toBe(0);
+      const [terminalState] = await database.sql<{ attempts: number; leaseAt: Date | null }[]>`
+        SELECT overdue_notification_attempts AS attempts,
+          overdue_notification_lease_at AS "leaseAt"
+        FROM document_requests WHERE id=${terminalRow!.id}
+      `;
+      expect(terminalState).toMatchObject({ attempts: 20, leaseAt: null });
+      const [terminalAudit] = await database.sql<{ count: number }[]>`
+        SELECT count(*)::int AS count FROM audit_events
+        WHERE business_id=${businessId} AND entity_id=${terminalRow!.id}
+          AND action='DOCUMENT_REQUEST_OVERDUE_NOTIFICATION_EXHAUSTED'
+      `;
+      expect(terminalAudit?.count).toBe(1);
+
+      // Simulate a crash while holding the final allowed lease.
+      const [crashedRow] = await database.sql<{ id: string }[]>`
+        INSERT INTO document_requests
+          (business_id,title,document_category,due_date,allowed_content_types,max_file_size_bytes,max_uploads,
+            token_hash,status,expires_at,created_by,overdue_notification_attempts,overdue_notification_lease_at)
+        VALUES (${businessId},'Final attempt crashed','OTHER',${dueDate},${["application/pdf"]}::text[],
+          1000000,5,${randomUUID().replaceAll("-", "").padEnd(64, "0")},'ACTIVE',
+          now()+interval '30 days',${userId},20,now()-interval '10 minutes')
+        RETURNING id
+      `;
+      requestIds.push(crashedRow!.id);
+      await expect(terminalWorker.runBatch()).resolves.toBe(0);
+      const [crashAudit] = await database.sql<{ count: number; leaseAt: Date | null }[]>`
+        SELECT count(*)::int AS count,
+          (SELECT overdue_notification_lease_at FROM document_requests WHERE id=${crashedRow!.id}) AS "leaseAt"
+        FROM audit_events
+        WHERE business_id=${businessId} AND entity_id=${crashedRow!.id}
+          AND action='DOCUMENT_REQUEST_OVERDUE_NOTIFICATION_EXHAUSTED'
+      `;
+      expect(crashAudit).toMatchObject({ count: 1, leaseAt: null });
     } finally {
       if (businessId) {
         await database.sql`DELETE FROM document_requests WHERE business_id=${businessId}`;

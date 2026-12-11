@@ -78,3 +78,41 @@ export const recordAccountantEvidenceReview=(input:EvidenceReviewInput)=>apiRequ
     matchedMpesaTransactionIds:input.matchedMpesaTransactionIds??[],note:input.note,
   })},
 );
+
+
+export interface BankMatchEntry {
+  id:string; transactionDate:string; narration:string; reference:string|null;
+  debitMinor:string; creditMinor:string; classification:string;
+  matchId:string|null; matchTargetType:"INVOICE"|"EXPENSE"|null;
+  matchTargetLabel:string|null; matchStatus:"CONFIRMED"|"UNLINKED"|null;
+}
+export interface BankMatchInvoice {
+  id:string; invoiceNumber:string; paymentReference:string|null; customerName:string|null;
+  issueDate:string; dueDate:string|null; amountDueMinor:string; paidMinor:string; outstandingMinor:string;
+}
+export interface BankMatchExpense {
+  id:string; expenseDate:string; supplier:string|null; description:string; amountMinor:string;
+  status:"RECORDED"|"PAID";
+}
+export interface BankMatchSuggestion {
+  bankEntryId:string; targetType:"INVOICE"|"EXPENSE"; targetId:string; targetLabel:string;
+  confidence:"REFERENCE_AND_AMOUNT"|"AMOUNT_AND_DATE"; explanation:string;
+}
+export interface BankReconciliationMatch {
+  id:string; bankEntryId:string; targetType:"INVOICE"|"EXPENSE"; targetId:string; targetLabel:string;
+  status:"CONFIRMED"|"UNLINKED"; note:string; matchedAt:string; unlinkedAt:string|null; unlinkReason:string|null;
+}
+export interface BankReconciliationResult {
+  period:string; bankEntries:BankMatchEntry[]; invoices:BankMatchInvoice[];
+  expenses:BankMatchExpense[]; matches:BankReconciliationMatch[]; suggestions:BankMatchSuggestion[];
+}
+export const getBankReconciliation=(businessId:string,period:string)=>
+  apiRequest<BankReconciliationResult>("/businesses/"+businessId+"/accountant-operations/bank-reconciliation?period="+encodeURIComponent(period));
+export const confirmBankMatch=(input:{businessId:string;period:string;bankEntryId:string;targetType:"INVOICE"|"EXPENSE";targetId:string;note:string})=>
+  apiRequest<{id:string;status:string;matchedAt:string}>("/businesses/"+input.businessId+"/accountant-operations/bank-reconciliation/matches",{
+    method:"POST",body:JSON.stringify({period:input.period,bankEntryId:input.bankEntryId,targetType:input.targetType,targetId:input.targetId,note:input.note}),
+  });
+export const unlinkBankMatch=(input:{businessId:string;period:string;matchId:string;reason:string})=>
+  apiRequest<{id:string;status:string;unlinkedAt:string}>("/businesses/"+input.businessId+"/accountant-operations/bank-reconciliation/matches/"+input.matchId+"/unlink",{
+    method:"POST",body:JSON.stringify({period:input.period,reason:input.reason}),
+  });

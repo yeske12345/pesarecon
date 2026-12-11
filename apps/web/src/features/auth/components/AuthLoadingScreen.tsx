@@ -7,7 +7,7 @@ interface AuthLoadingScreenProps {
 export function AuthLoadingScreen({ label }: AuthLoadingScreenProps) {
   return (
     <main
-      className="flex min-h-screen flex-col items-center justify-center gap-2 bg-background px-6"
+      className="ujumu-auth-loading flex min-h-screen flex-col items-center justify-center gap-2 bg-background px-6"
       role="status"
       aria-live="polite"
     >

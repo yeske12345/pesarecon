@@ -41,7 +41,7 @@ function setup() {
           customerPhone: userId === "no-phone" ? null : "0712 345 678", customerEmail: "jane@example.test",
           amountDueMinor: "100000", paidMinor: "25000", outstandingMinor: "75000", currency: "KES",
           issueDate: "2026-11-01", dueDate: "2026-11-30", paymentReference: "INV-100",
-          description: "Consulting services", status: "PARTIALLY_PAID",
+          description: "Consulting services", status: userId === "draft" ? "DRAFT" : "PARTIALLY_PAID",
         },
         paymentAccounts: [{ id: randomUUID(), accountType: "PAYBILL", accountIdentifier: "123456", displayName: "Collections" }],
         payments: [{ id: randomUUID(), receiptCode: "QWE123", occurredAt: new Date("2026-11-10T08:00:00Z"), amountMinor: "25000", reversedMinor: "0", allocationType: "MANUAL" }],
@@ -88,7 +88,7 @@ function setup() {
   };
   const authService: AuthService = {
     async register() { throw new Error("Not used"); }, async login() { throw new Error("Not used"); },
-    async authenticateSession(token) { if (["owner", "viewer", "outsider", "no-phone"].includes(token)) return { userId: token, sessionId: `session-${token}` }; throw new Error("Invalid session"); },
+    async authenticateSession(token) { if (["owner", "viewer", "outsider", "no-phone", "draft"].includes(token)) return { userId: token, sessionId: `session-${token}` }; throw new Error("Invalid session"); },
     async logout() {}, async getCurrentUser() { throw new Error("Not used"); },
   };
   return buildApp({ env, logger: false, authService, receivablesService: createReceivablesService(repository) });
@@ -126,6 +126,31 @@ describe("receivables routes", () => {
       expect(denied.statusCode).toBe(404);
       const unknown = await app.inject({ method: "GET", url: `/api/v1/businesses/${businessId}/invoices/${randomUUID()}/pdf`, headers: cookie("owner") });
       expect(unknown.statusCode).toBe(404);
+    } finally { await app.close(); }
+  });
+
+  it("does not render recurring drafts as issued invoice PDFs or payment reminders", async () => {
+    const app = await setup();
+    try {
+      const pdf = await app.inject({
+        method: "GET",
+        url: `/api/v1/businesses/${businessId}/invoices/${invoiceId}/pdf`,
+        headers: cookie("draft"),
+      });
+      expect(pdf.statusCode).toBe(404);
+
+      const reminder = await app.inject({
+        method: "GET",
+        url: `/api/v1/businesses/${businessId}/invoices/${invoiceId}/reminder`,
+        headers: cookie("draft"),
+      });
+      expect(reminder.statusCode).toBe(200);
+      expect(reminder.json().data.reminder).toMatchObject({
+        eligible: false,
+        message: null,
+        whatsappUrl: null,
+        ineligibleReason: "Issue this draft before preparing a payment reminder.",
+      });
     } finally { await app.close(); }
   });
 

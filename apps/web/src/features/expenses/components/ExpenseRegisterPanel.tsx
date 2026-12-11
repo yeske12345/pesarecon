@@ -1,10 +1,9 @@
 import * as React from "react";
 import { AlertCircle, ChevronLeft, ChevronRight, Paperclip, Search, Wallet } from "lucide-react";
 import { formatMoneyMinorUnits } from "@ujumu/shared";
-import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
-import { Badge } from "@/components/ui/badge";
+import { ErrorState, LoadingState } from "@/components/common/StateViews";
+import { UjumuEmpty, UjumuPanel, UjumuPill, UjumuToolbar } from "@/components/design/ujumu";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -27,14 +26,14 @@ interface Props {
 
 const PAGE_SIZE = 25;
 
-function statusVariant(status: ExpenseStatus): "success" | "warning" | "neutral" | "default" {
+function statusTone(status: ExpenseStatus): "success" | "review" | "neutral" | "info" {
   switch (status) {
     case "PAID":
       return "success";
     case "RECORDED":
-      return "default";
+      return "info";
     case "PLANNED":
-      return "warning";
+      return "review";
     case "VOID":
       return "neutral";
   }
@@ -85,45 +84,43 @@ export function ExpenseRegisterPanel({ businessId, canManage, categories, catego
 
   return (
     <div className="space-y-4">
-      <Card>
-        <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-1 flex-col gap-3 sm:flex-row">
-            <div className="relative w-full sm:max-w-xs">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-              <Input aria-label="Search expenses" placeholder="Search description or supplier..." value={search} onChange={(event) => setSearch(event.target.value)} className="pl-9" />
-            </div>
-            <Select value={status || "ALL"} onValueChange={(value) => setStatus(value === "ALL" ? "" : (value as ExpenseStatus))}>
-              <SelectTrigger aria-label="Filter by status" className="sm:w-44">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All statuses</SelectItem>
-                <SelectItem value="PLANNED">Planned</SelectItem>
-                <SelectItem value="RECORDED">Recorded</SelectItem>
-                <SelectItem value="PAID">Paid</SelectItem>
-                <SelectItem value="VOID">Void</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={categoryId || "ALL"} onValueChange={(value) => setCategoryId(value === "ALL" ? "" : value)}>
-              <SelectTrigger aria-label="Filter by category" className="sm:w-52">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All categories</SelectItem>
-                {categories.map((category) => (
-                  <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          {canManage && (
+      <UjumuToolbar className="lg:items-end">
+        <div className="relative w-full sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input aria-label="Search expenses" placeholder="Search description or supplier..." value={search} onChange={(event) => setSearch(event.target.value)} className="pl-9" />
+        </div>
+        <Select value={status || "ALL"} onValueChange={(value) => setStatus(value === "ALL" ? "" : (value as ExpenseStatus))}>
+          <SelectTrigger aria-label="Filter by status" className="sm:w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All statuses</SelectItem>
+            <SelectItem value="PLANNED">Planned</SelectItem>
+            <SelectItem value="RECORDED">Recorded</SelectItem>
+            <SelectItem value="PAID">Paid</SelectItem>
+            <SelectItem value="VOID">Void</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={categoryId || "ALL"} onValueChange={(value) => setCategoryId(value === "ALL" ? "" : value)}>
+          <SelectTrigger aria-label="Filter by category" className="sm:w-52">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All categories</SelectItem>
+            {categories.map((category) => (
+              <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {canManage && (
+          <div className="lg:ml-auto">
             <ExpenseDialog
               categories={categories}
               onSave={(input) => createExpense.mutateAsync(input).then(() => undefined)}
             />
-          )}
-        </CardContent>
-      </Card>
+          </div>
+        )}
+      </UjumuToolbar>
 
       {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
 
@@ -132,15 +129,22 @@ export function ExpenseRegisterPanel({ businessId, canManage, categories, catego
       ) : query.isError ? (
         <ErrorState onRetry={() => void query.refetch()} />
       ) : expenses.length === 0 ? (
-        <EmptyState
+        <UjumuEmpty
           icon={<Wallet className="h-5 w-5" />}
           title={search || status || categoryId ? "No matching expenses" : "No expenses recorded"}
           description={search || status || categoryId ? "Try a different search, status or category." : "Record a bill or planned expense to start tracking spend and cash flow."}
         />
       ) : (
-        <Card>
-          <CardContent className="p-0">
-            <Table>
+        <UjumuPanel flush>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-5 py-4">
+            <div>
+              <p className="uj-eyebrow">Expense register</p>
+              <h2 className="text-sm font-semibold tracking-tight text-foreground">Recorded, planned and paid spend</h2>
+            </div>
+            <UjumuPill tone="neutral">{total} expense{total === 1 ? "" : "s"}</UjumuPill>
+          </div>
+          <div className="uj-table-wrap">
+            <Table scrollable={false} className="uj-table">
               <TableHeader>
                 <TableRow>
                   <TableHead>Date</TableHead>
@@ -155,17 +159,17 @@ export function ExpenseRegisterPanel({ businessId, canManage, categories, catego
               <TableBody>
                 {expenses.map((expense) => (
                   <TableRow key={expense.id} className={expense.status === "VOID" ? "opacity-60" : undefined}>
-                    <TableCell className="whitespace-nowrap font-financial text-xs">{expense.expenseDate}</TableCell>
+                    <TableCell className="uj-nowrap font-financial text-xs">{expense.expenseDate}</TableCell>
                     <TableCell className="max-w-[280px]">
                       <p className="truncate font-medium text-foreground">{expense.description}</p>
                       <p className="text-xs text-muted-foreground">{expense.supplier ?? "No supplier"}{expense.recurringTemplateId ? " · recurring draft" : ""}</p>
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">{expense.categoryName}</TableCell>
-                    <TableCell className="text-right font-financial text-xs font-semibold">
+                    <TableCell className="uj-amount text-xs font-semibold">
                       {formatMoneyMinorUnits(expense.amountMinor, expense.currency as "KES")}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{expense.dueDate ?? "-"}</TableCell>
-                    <TableCell><Badge variant={statusVariant(expense.status)}>{expense.status}</Badge></TableCell>
+                    <TableCell className="uj-nowrap text-xs text-muted-foreground">{expense.dueDate ?? "-"}</TableCell>
+                    <TableCell><UjumuPill tone={statusTone(expense.status)}>{expense.status}</UjumuPill></TableCell>
                     <TableCell>
                       <div className="flex flex-wrap justify-end gap-1">
                         <Button size="sm" variant="ghost" onClick={() => setReceiptsFor(expense)}>
@@ -212,8 +216,8 @@ export function ExpenseRegisterPanel({ businessId, canManage, categories, catego
                 ))}
               </TableBody>
             </Table>
-          </CardContent>
-        </Card>
+          </div>
+        </UjumuPanel>
       )}
 
       {total > 0 && (

@@ -24,7 +24,7 @@ const routes: FastifyPluginAsync<ReconciliationRoutesOptions> = async (app, opti
   const getService = (): ReconciliationService => {
     if (service) return service;
     if (!app.db) throw new ServiceUnavailableError("Database connection is not configured.");
-    service = createReconciliationService(createPostgresReconciliationRepository(app.db as DatabaseClient));
+    service = createReconciliationService(createPostgresReconciliationRepository(app.db as DatabaseClient, options.webhookPublisher));
     return service;
   };
   let settingsService = options.reconciliationSettingsService;
@@ -75,22 +75,12 @@ const routes: FastifyPluginAsync<ReconciliationRoutesOptions> = async (app, opti
         payloadSummary: { reconciliationRunId: detail.run.id, matchedCount: detail.run.matchedCount, unmatchedCount: detail.run.unmatchedCount },
         parameters: [detail.run.id, String(detail.run.matchedCount), String(detail.run.unmatchedCount)],
       }).catch((error) => app.log.warn({ businessId, eventType: "RECONCILIATION_COMPLETED", error: error instanceof Error ? error.name : "unknown" }, "Notification dispatch failed."));
-      await options.webhookPublisher?.publish({
-        businessId, eventType: "reconciliation.completed",
-        dedupeKey: ["reconciliation.completed", detail.run.id].join(":"),
-        payload: { reconciliationRunId: detail.run.id, matchedCount: detail.run.matchedCount, unmatchedCount: detail.run.unmatchedCount },
-      }).catch((error) => app.log.warn({ businessId, eventType: "reconciliation.completed", error: error instanceof Error ? error.name : "unknown" }, "Webhook outbox publish failed."));
       if (detail.run.unmatchedCount > 0) {
         void options.notificationsService?.dispatch({
           businessId, eventType: "EXCEPTION_CREATED", actorUserId: request.auth.userId,
           payloadSummary: { reconciliationRunId: detail.run.id, unmatchedCount: detail.run.unmatchedCount },
           parameters: [String(detail.run.unmatchedCount), detail.run.id],
         }).catch((error) => app.log.warn({ businessId, eventType: "EXCEPTION_CREATED", error: error instanceof Error ? error.name : "unknown" }, "Notification dispatch failed."));
-        await options.webhookPublisher?.publish({
-          businessId, eventType: "exception.created",
-          dedupeKey: ["exception.created", "reconciliation", detail.run.id].join(":"),
-          payload: { reconciliationRunId: detail.run.id, unmatchedCount: detail.run.unmatchedCount },
-        }).catch((error) => app.log.warn({ businessId, eventType: "exception.created", error: error instanceof Error ? error.name : "unknown" }, "Webhook outbox publish failed."));
       }
     }
     return reply.status(201).send({ data: detail });

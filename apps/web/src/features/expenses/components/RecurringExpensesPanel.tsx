@@ -1,10 +1,9 @@
 import * as React from "react";
 import { CalendarClock, PlayCircle } from "lucide-react";
 import { formatMoneyMinorUnits } from "@ujumu/shared";
-import { EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
-import { Badge } from "@/components/ui/badge";
+import { ErrorState, LoadingState } from "@/components/common/StateViews";
+import { UjumuEmpty, UjumuPanel, UjumuPill, UjumuToolbar } from "@/components/design/ujumu";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ExpenseCategory, RecurringExpenseTemplate } from "../hooks/use-expenses";
 import {
@@ -61,20 +60,18 @@ export function RecurringExpensesPanel({ businessId, canManage, categories }: Pr
 
   return (
     <div className="space-y-4">
-      <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-          <div>
-            <p className="text-sm font-medium text-foreground">Recurring expense templates</p>
-            <p className="text-xs text-muted-foreground">Drafts are generated only on request and start as planned expenses.</p>
-          </div>
-          {canManage && (
-            <RecurringTemplateDialog
-              categories={categories}
-              onSave={(input) => create.mutateAsync(input).then(() => undefined)}
-            />
-          )}
-        </CardContent>
-      </Card>
+      <UjumuToolbar className="items-center justify-between">
+        <div>
+          <p className="text-sm font-medium text-foreground">Recurring expense templates</p>
+          <p className="text-xs text-muted-foreground">Drafts are generated only on request and start as planned expenses.</p>
+        </div>
+        {canManage && (
+          <RecurringTemplateDialog
+            categories={categories}
+            onSave={(input) => create.mutateAsync(input).then(() => undefined)}
+          />
+        )}
+      </UjumuToolbar>
 
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {notice && <p role="status" className="text-sm text-primary">{notice}</p>}
@@ -84,15 +81,22 @@ export function RecurringExpensesPanel({ businessId, canManage, categories }: Pr
       ) : query.isError ? (
         <ErrorState onRetry={() => void query.refetch()} />
       ) : templates.length === 0 ? (
-        <EmptyState
+        <UjumuEmpty
           icon={<CalendarClock className="h-5 w-5" />}
           title="No recurring expenses"
           description="Add rent, subscriptions or other repeating bills, then generate each draft when it is due."
         />
       ) : (
-        <Card>
-          <CardContent className="p-0">
-            <Table>
+        <UjumuPanel flush>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-5 py-4">
+            <div>
+              <p className="uj-eyebrow">Recurring bills</p>
+              <h2 className="text-sm font-semibold tracking-tight text-foreground">Templates and next occurrences</h2>
+            </div>
+            <UjumuPill tone="info">{templates.length} template{templates.length === 1 ? "" : "s"}</UjumuPill>
+          </div>
+          <div className="uj-table-wrap">
+            <Table scrollable={false} className="uj-table">
               <TableHeader>
                 <TableRow>
                   <TableHead>Description</TableHead>
@@ -114,10 +118,10 @@ export function RecurringExpensesPanel({ businessId, canManage, categories }: Pr
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">{template.categoryName}</TableCell>
                     <TableCell className="text-xs">{CADENCE_LABEL[template.cadence] ?? template.cadence}</TableCell>
-                    <TableCell className="text-right font-financial text-xs font-semibold">{formatMoneyMinorUnits(template.amountMinor, template.currency as "KES")}</TableCell>
-                    <TableCell className="font-financial text-xs">{template.nextOccurrenceDate}</TableCell>
+                    <TableCell className="uj-amount text-xs font-semibold">{formatMoneyMinorUnits(template.amountMinor, template.currency as "KES")}</TableCell>
+                    <TableCell className="uj-nowrap font-financial text-xs">{template.nextOccurrenceDate}</TableCell>
                     <TableCell className="text-xs text-muted-foreground">{template.endDate ?? "-"}</TableCell>
-                    <TableCell><Badge variant={template.isActive ? "success" : "neutral"}>{template.isActive ? "Active" : "Paused"}</Badge></TableCell>
+                    <TableCell><UjumuPill tone={template.isActive ? "success" : "neutral"}>{template.isActive ? "Active" : "Paused"}</UjumuPill></TableCell>
                     <TableCell>
                       <div className="flex flex-wrap justify-end gap-1">
                         {canManage && (
@@ -147,8 +151,8 @@ export function RecurringExpensesPanel({ businessId, canManage, categories }: Pr
                 ))}
               </TableBody>
             </Table>
-          </CardContent>
-        </Card>
+          </div>
+        </UjumuPanel>
       )}
     </div>
   );

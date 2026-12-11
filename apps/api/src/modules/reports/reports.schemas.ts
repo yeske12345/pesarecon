@@ -28,6 +28,7 @@ export const practiceActivityQuery = z.object({
   actorUserId: uuid.optional(),
   action: z.string().trim().min(1).max(100).regex(/^[A-Z0-9_]+$/, "Use an uppercase audit action name.").optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  cursor: z.string().max(100).regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3,6}Z\|[0-9a-f-]{36}$/i, "Invalid activity cursor.").optional(),
 }).strict().superRefine(checkDateRange);
 export const practiceAnalyticsQuery = z.object(practiceDateRange).strict().superRefine(checkDateRange);
 const printableText = (maximum: number) => z.string().trim().min(1).max(maximum).refine(

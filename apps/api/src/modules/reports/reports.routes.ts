@@ -66,6 +66,7 @@ const routes: FastifyPluginAsync<ReportsRoutesOptions> = async (app, options = {
       ...(query.from ? { from: query.from } : {}),
       ...(query.to ? { to: query.to } : {}),
       limit: query.limit,
+      ...(query.cursor ? { cursor: query.cursor } : {}),
     });
     if (!activity) throw new NotFoundError("Workspace or client business not found, or access denied.");
     return { data: activity };

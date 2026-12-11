@@ -15,7 +15,8 @@
     "lint": "echo \"TypeScript strict checks cover @ujumu/api\"",
     "clean": "rm -rf dist",
     "webhooks:worker": "tsx src/scripts/webhook-worker.ts",
-    "documents:overdue-worker": "tsx src/scripts/overdue-document-worker.ts"
+    "documents:overdue-worker": "tsx src/scripts/overdue-document-worker.ts",
+    "reconciliation:schedules:worker": "tsx src/scripts/reconciliation-schedules-worker.ts"
   },
   "dependencies": {
     "@fastify/multipart": "^10.1.9",

@@ -65,7 +65,11 @@ const envSchema = z
       .max(3_600)
       .default(30),
     APP_PUBLIC_URL: z.string().trim().url().default("http://localhost:5173"),
+    DEV_AUTH_BYPASS: booleanFromEnv.default(false),
+    DEV_AUTH_USER_EMAIL: z.string().trim().email().optional(),
     API_PUBLIC_URL: z.string().trim().url().default("http://localhost:4000"),
+    RESEND_API_KEY: z.string().trim().min(1).optional(),
+    PASSWORD_RESET_FROM_EMAIL: z.string().trim().min(3).max(255).optional(),
     /** 32-byte hex key for AES-256-GCM webhook secrets and OAuth tokens. */
     DATA_ENCRYPTION_KEY: z
       .string()
@@ -96,6 +100,12 @@ const envSchema = z
     ZOHO_CLIENT_SECRET: z.string().trim().optional(),
   })
   .superRefine((env, context) => {
+    if (env.DEV_AUTH_BYPASS && env.NODE_ENV !== "development") {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ["DEV_AUTH_BYPASS"], message: "DEV_AUTH_BYPASS is only allowed in development." });
+    }
+    if (env.DEV_AUTH_BYPASS && !env.DEV_AUTH_USER_EMAIL) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ["DEV_AUTH_USER_EMAIL"], message: "DEV_AUTH_USER_EMAIL is required when DEV_AUTH_BYPASS is enabled." });
+    }
     if (env.NODE_ENV === "production" && env.TRUST_PROXY === true) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
@@ -105,6 +115,20 @@ const envSchema = z
     }
     if (env.NODE_ENV === "production" && env.INTEGRATION_REDIRECT_URI && !env.INTEGRATION_REDIRECT_URI.startsWith("https://")) {
       context.addIssue({ code: z.ZodIssueCode.custom, path: ["INTEGRATION_REDIRECT_URI"], message: "INTEGRATION_REDIRECT_URI must use HTTPS in production." });
+    }
+    if (Boolean(env.RESEND_API_KEY) !== Boolean(env.PASSWORD_RESET_FROM_EMAIL)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["PASSWORD_RESET_FROM_EMAIL"],
+        message: "RESEND_API_KEY and PASSWORD_RESET_FROM_EMAIL must be configured together.",
+      });
+    }
+    if (env.NODE_ENV === "production" && env.RESEND_API_KEY && !env.APP_PUBLIC_URL.startsWith("https://")) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["APP_PUBLIC_URL"],
+        message: "APP_PUBLIC_URL must use HTTPS when password reset email delivery is enabled in production.",
+      });
     }
     if (env.NODE_ENV === "production" && !env.DATABASE_URL) {
       context.addIssue({

@@ -139,8 +139,8 @@ export function createPostgresReportsRepository(database: DatabaseClient): Repor
             COALESCE((SELECT SUM(allocated_minor) FROM transaction_totals),0)::text AS matched_minor,
             COALESCE((SELECT SUM(CASE WHEN is_overpayment THEN 0 ELSE unallocated_minor END) FROM transaction_totals),0)::text AS unmatched_minor,
             COALESCE((SELECT SUM(unallocated_minor) FROM transaction_totals WHERE is_overpayment),0)::text AS overpayments_minor,
-            COALESCE((SELECT SUM(GREATEST(amount_due_minor-paid_minor,0)) FROM invoice_totals WHERE status<>'VOID'),0)::text AS outstanding_invoices_minor,
-            COALESCE((SELECT COUNT(*) FROM invoice_totals WHERE status<>'VOID' AND paid_minor>0 AND paid_minor<amount_due_minor),0)::text AS partial_invoices_count,
+            COALESCE((SELECT SUM(GREATEST(amount_due_minor-paid_minor,0)) FROM invoice_totals WHERE status NOT IN ('VOID','DRAFT')),0)::text AS outstanding_invoices_minor,
+            COALESCE((SELECT COUNT(*) FROM invoice_totals WHERE status NOT IN ('VOID','DRAFT') AND paid_minor>0 AND paid_minor<amount_due_minor),0)::text AS partial_invoices_count,
             (SELECT COUNT(*) FROM exceptions e WHERE e.business_id=$1 AND e.status IN ('OPEN','IN_REVIEW')
               AND ($2::date IS NULL OR e.created_at>=($2::date::timestamp AT TIME ZONE ($4::text))) AND ($3::date IS NULL OR e.created_at<(($3::date+1)::timestamp AT TIME ZONE ($4::text))))::text AS open_exceptions_count
         `, timestampParams);
@@ -177,7 +177,7 @@ export function createPostgresReportsRepository(database: DatabaseClient): Repor
             FROM allocations a LEFT JOIN LATERAL (SELECT COALESCE(SUM(ar.amount_minor),0) AS reversed_minor FROM allocation_reversals ar WHERE ar.business_id=a.business_id AND ar.allocation_id=a.id) r ON true
             WHERE a.business_id=i.business_id AND a.invoice_id=i.id
           ) balance ON true
-          WHERE i.business_id=$1 AND i.status<>'VOID' AND GREATEST(i.amount_due_minor-COALESCE(balance.paid_minor,0),0)>0
+          WHERE i.business_id=$1 AND i.status NOT IN ('VOID','DRAFT') AND GREATEST(i.amount_due_minor-COALESCE(balance.paid_minor,0),0)>0
             AND ($2::date IS NULL OR i.issue_date>=$2::date) AND ($3::date IS NULL OR i.issue_date<=$3::date)
           ORDER BY i.due_date NULLS LAST,i.issue_date,i.invoice_number,i.id LIMIT ${LIMIT}
         `, params);

@@ -1,10 +1,10 @@
 import * as React from "react";
 import { FileSpreadsheet, FileUp, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
-import { BusinessRequiredState, EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
+import { BusinessRequiredState, ErrorState, LoadingState } from "@/components/common/StateViews";
+import { UjumuEmpty, UjumuPanel, UjumuPanelHeader, UjumuPill, UjumuTrustStrip } from "@/components/design/ujumu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -133,23 +133,36 @@ export function ImportsPage() {
   if (isUnavailable) return <ErrorState title="Unable to load client businesses" description="The business directory could not be retrieved." onRetry={retryBusinessDirectory} />;
   if (!selectedBusinessId) return <BusinessRequiredState title="Add a client business before importing statements" description="Statement uploads and import history belong to a specific client business and its Till, Paybill or Pochi account. Add a client business first, then configure its payment account." />;
 
-  return <div className="space-y-6">
+  return <div className="ujumu-redesign space-y-6">
     <PageHeader title="M-Pesa Statements" description={`Upload and inspect statement files for ${selectedBusiness.name}`} badge={<Badge variant="success">Live data</Badge>} />
-    <section aria-label="Import workflow" className="relative overflow-hidden rounded-2xl border border-[#cfe5d7] bg-[linear-gradient(105deg,#ffffff_0%,#f2faf5_100%)] dark:border-[#34473c] dark:bg-[linear-gradient(105deg,#1a2420_0%,#202d27_100%)] px-5 py-4 shadow-[0_3px_12px_rgba(23,40,32,0.035)]">
-      <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.15em] text-[#08743f] dark:text-[#75d99d]"><span className="h-1.5 w-1.5 rounded-full bg-[#00A859]" />A controlled three-step process</div>
-      <div className="grid gap-3 sm:grid-cols-3">
-        {[{n:"01",title:"Upload statement",detail:"Choose the source file and M-Pesa account."},{n:"02",title:"Review & validate",detail:"Check columns, rejected rows and possible duplicates."},{n:"03",title:"Confirm import",detail:"Only approved rows become ledger transactions."}].map((step,index)=><div key={step.n} className="flex items-start gap-3">
-          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${index===0?"bg-[#00A859] text-white":"border border-[#cfe5d7] bg-card text-accent-foreground dark:border-[#456b53]"}`}>{step.n}</span>
-          <div className="min-w-0"><p className="text-[13px] font-semibold text-[#203b2d] dark:text-[#e0ece4]">{step.title}</p><p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{step.detail}</p></div>
-        </div>)}
+    <UjumuPanel tint="mint" aria-label="Import workflow" className="overflow-hidden">
+      <div className="p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <UjumuPill tone="success">Controlled process</UjumuPill>
+            <p className="text-[11px] font-medium text-muted-foreground">Three steps, with a human decision before any records are created.</p>
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[{n:"01",title:"Upload statement",detail:"Choose the source file and M-Pesa account."},{n:"02",title:"Review & validate",detail:"Check columns, rejected rows and possible duplicates."},{n:"03",title:"Confirm import",detail:"Only approved rows become ledger transactions."}].map((step,index)=><div key={step.n} className="flex items-start gap-3 rounded-xl border border-border/60 bg-card/70 p-3">
+            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${index===0?"bg-[#00A859] text-white":"border border-[var(--uj-success-border)] bg-card text-[var(--uj-success-fg)]"}`}>{step.n}</span>
+            <div className="min-w-0"><p className="text-[13px] font-semibold text-foreground">{step.title}</p><p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{step.detail}</p></div>
+          </div>)}
+        </div>
+        <UjumuTrustStrip icon={<ShieldCheck />} title="Your source stays protected." tone="success" className="mt-4">
+          Uploading and previewing never creates financial records. Transactions are created only after you explicitly confirm the validated import.
+        </UjumuTrustStrip>
       </div>
-      <div className="mt-4 flex items-start gap-2 border-t border-[#dcece1] pt-3 text-[11px] leading-relaxed text-[#52695b] dark:border-[#34473c] dark:text-[#b0c0b5]"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#008F4C]"/><span><strong className="font-semibold text-[#24553a] dark:text-[#a6e8bd]">Your source stays protected.</strong> Uploading and previewing never creates financial records. Transactions are created only after you explicitly confirm the validated import.</span></div>
-    </section>
+    </UjumuPanel>
     <div className="grid gap-6 lg:grid-cols-3">
-      <Card className="overflow-hidden border-[#cfe5d7] dark:border-[#34473c] shadow-[0_4px_16px_rgba(23,40,32,0.045)] lg:col-span-1">
-        <div className="h-1 bg-[#00A859]" aria-hidden="true" />
-        <CardHeader className="border-b border-[#e1eee5] bg-[#f8fcf9] dark:border-[#34473c] dark:bg-[#202d27]"><div className="mb-1 flex h-9 w-9 items-center justify-center rounded-xl bg-[#e2f5e9] text-[#08743f] dark:bg-[#244a35] dark:text-[#a6e8bd]"><FileUp className="h-[18px] w-[18px]"/></div><CardTitle>Upload a Statement</CardTitle><CardDescription>CSV or XLSX, one worksheet per workbook, up to 10 MB. <a className="font-semibold text-[#008F4C] dark:text-[#75d99d] underline underline-offset-4" href="/sample-mpesa-statement.csv" download>Download a synthetic sample M-Pesa CSV</a>.</CardDescription></CardHeader>
-        <CardContent>
+      <UjumuPanel className="overflow-hidden lg:col-span-1">
+        <UjumuPanelHeader
+          icon={<FileUp />}
+          eyebrow="Step 01"
+          title="Upload a Statement"
+          description={<>CSV or XLSX, one worksheet per workbook, up to 10 MB. <a className="font-semibold text-[var(--uj-success-fg)] underline underline-offset-4" href="/sample-mpesa-statement.csv" download>Download a synthetic sample M-Pesa CSV</a>.</>}
+        />
+        <div className="p-5 pt-4">
           {!canManageImports ? <p className="text-sm text-muted-foreground">You have read-only access to this client. An owner, business administrator or accountant can upload and process statements.</p> : <form onSubmit={upload} className="space-y-4">
             <div className="space-y-1.5"><Label htmlFor="import-payment-account">M-Pesa Payment Account</Label>
               <Select
@@ -209,34 +222,42 @@ export function ImportsPage() {
             {uploadError && <p role="alert" className="text-sm text-destructive">{uploadError}</p>}
             {notice && <p role="status" className="rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed text-foreground">{notice}</p>}
           </form>}
-        </CardContent>
-      </Card>
+        </div>
+      </UjumuPanel>
 
-      <Card className="lg:col-span-2">
-        <CardHeader className="border-b border-border/70 pb-4"><div className="flex items-center gap-2"><FileSpreadsheet className="h-4 w-4 text-primary" aria-hidden="true" /><div><CardTitle>Import History</CardTitle><CardDescription>Uploads are isolated to the selected client business and payment account. Bulk uploads create independent review batches.</CardDescription></div><div className="ml-auto"><Button size="sm" variant="ghost" onClick={() => void batchesQuery.refetch()} disabled={batchesQuery.isFetching}><RefreshCw className="h-3.5 w-3.5" />Refresh</Button></div></div></CardHeader>
-        <CardContent className="p-0">
+      <UjumuPanel className="overflow-hidden lg:col-span-2">
+        <UjumuPanelHeader
+          icon={<FileSpreadsheet />}
+          eyebrow="Step 02"
+          title="Import History"
+          description="Uploads are isolated to the selected client business and payment account. Bulk uploads create independent review batches."
+          action={<Button size="sm" variant="ghost" onClick={() => void batchesQuery.refetch()} disabled={batchesQuery.isFetching}><RefreshCw className="h-3.5 w-3.5" />Refresh</Button>}
+        />
+        <div className="mt-4 border-t border-border/60">
           {batchesQuery.isPending ? <div className="p-6"><LoadingState label="Loading import history..." /></div>
             : batchesQuery.isError ? <div className="p-6 space-y-3"><p role="alert" className="text-sm text-destructive">{batchesQuery.error.message}</p><Button variant="outline" size="sm" onClick={() => void batchesQuery.refetch()}>Retry</Button></div>
-            : !batchesQuery.data?.length ? <div className="p-6"><EmptyState title="No statement imports yet" description="Upload the first M-Pesa statement for this business. The original rows will be preserved before any mapping or financial records are created." /></div>
-            : <Table><TableHeader><TableRow><TableHead>File & Date</TableHead><TableHead>Rows</TableHead><TableHead>Possible</TableHead><TableHead>Duplicates</TableHead><TableHead>State</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader><TableBody>
+            : !batchesQuery.data?.length ? <div className="p-5"><UjumuEmpty title="No statement imports yet" description="Upload the first M-Pesa statement for this business. The original rows will be preserved before any mapping or financial records are created." /></div>
+            : <div className="uj-table-wrap"><Table scrollable={false} className="uj-table"><TableHeader><TableRow><TableHead>File & Date</TableHead><TableHead className="text-right">Rows</TableHead><TableHead className="text-right">Possible</TableHead><TableHead className="text-right">Duplicates</TableHead><TableHead>State</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader><TableBody>
               {batchesQuery.data.map((batch) => <TableRow key={batch.id} data-state={selectedBatchId === batch.id ? "selected" : undefined}>
                 <TableCell><button type="button" className="text-left" onClick={() => setSelectedBatchId(batch.id)}><span className="block max-w-[220px] truncate text-xs font-medium text-foreground">{batch.originalFilename}</span><span className="text-[11px] text-muted-foreground">{formatDate(batch.createdAt)}</span></button></TableCell>
-                <TableCell className="font-financial text-xs">{batch.totalRows ?? 0}</TableCell>
-                <TableCell className="font-financial text-xs">{batch.possibleDuplicateRows}</TableCell>
-                <TableCell className="font-financial text-xs">{batch.duplicateRows}</TableCell>
-                <TableCell><Badge variant={batch.status === "COMPLETED" ? "success" : batch.status === "FAILED" ? "danger" : "warning"}>{statusLabel(batch.status)}</Badge></TableCell>
+                <TableCell className="uj-amount text-xs">{batch.totalRows ?? 0}</TableCell>
+                <TableCell className="uj-amount text-xs">{batch.possibleDuplicateRows}</TableCell>
+                <TableCell className="uj-amount text-xs">{batch.duplicateRows}</TableCell>
+                <TableCell><UjumuPill tone={batch.status === "COMPLETED" ? "success" : batch.status === "FAILED" ? "blocked" : "review"}>{statusLabel(batch.status)}</UjumuPill></TableCell>
                 <TableCell className="text-right"><div className="flex justify-end gap-1"><Button size="sm" variant="ghost" onClick={() => setSelectedBatchId(batch.id)}>Preview</Button>{canManageImports && (batch.status === "UPLOADED" || batch.status === "READY_FOR_CONFIRMATION") && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => void cancel(batch.id)} disabled={cancelMutation.isPending}><XCircle className="h-3.5 w-3.5" />Cancel</Button>}</div></TableCell>
               </TableRow>)}
-            </TableBody></Table>}
-        </CardContent>
-      </Card>
+            </TableBody></Table></div>}
+        </div>
+      </UjumuPanel>
     </div>
 
     {selectedBatchId && <div className="space-y-4">
       {detailsQuery.isPending ? <LoadingState label="Loading source preview..." />
         : detailsQuery.isError ? <p role="alert" className="text-sm text-destructive">{detailsQuery.error.message}</p>
         : detailsQuery.data ? <>
-          <Card><CardHeader><CardTitle>Source Preview</CardTitle><CardDescription>Original values from the selected upload. These are preserved separately from normalized transaction data.</CardDescription></CardHeader><CardContent className="space-y-3"><div className="flex flex-wrap items-center gap-2"><Badge variant="neutral">{detailsQuery.data.batch.originalFilename}</Badge><Badge variant="neutral">{detailsQuery.data.batch.totalRows ?? 0} source rows</Badge>{detailsQuery.data.batch.worksheetName && <Badge variant="neutral">Sheet: {detailsQuery.data.batch.worksheetName}</Badge>}</div><div className="grid grid-cols-2 gap-2 sm:grid-cols-4"><div className="rounded-md border border-border p-3"><p className="text-xs text-muted-foreground">Valid</p><p className="font-financial text-lg font-semibold">{detailsQuery.data.batch.acceptedRows}</p></div><div className="rounded-md border border-border p-3"><p className="text-xs text-muted-foreground">Possible</p><p className="font-financial text-lg font-semibold">{detailsQuery.data.batch.possibleDuplicateRows}</p></div><div className="rounded-md border border-border p-3"><p className="text-xs text-muted-foreground">Duplicates</p><p className="font-financial text-lg font-semibold">{detailsQuery.data.batch.duplicateRows}</p></div><div className="rounded-md border border-border p-3"><p className="text-xs text-muted-foreground">Rejected</p><p className="font-financial text-lg font-semibold">{detailsQuery.data.batch.rejectedRows}</p></div></div><div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>#</TableHead><TableHead>Row State</TableHead>{detailsQuery.data.batch.sourceHeaders.map((header, index) => <TableHead key={`${header}-${index}`}>{header}</TableHead>)}</TableRow></TableHeader><TableBody>{detailsQuery.data.previewRows.map((row) => <TableRow key={row.rowNumber}><TableCell className="font-financial text-xs text-muted-foreground">{row.rowNumber}</TableCell><TableCell><Badge variant={row.status === "VALID" ? "success" : (row.status === "DUPLICATE" || row.status === "POSSIBLE_DUPLICATE") ? "warning" : row.status === "REJECTED" ? "danger" : "neutral"}>{row.status}</Badge>{row.errors?.map((issue) => <div key={issue.code} className="mt-1 max-w-[220px] space-y-1"><p className="text-[10px] text-destructive">{issue.message}</p>{issue.candidateTransactions?.map((candidate) => <p key={candidate.transactionId} className="rounded bg-muted/60 p-1 text-[10px] text-muted-foreground">Existing: {candidate.receiptCode ?? `#${candidate.transactionId.slice(0, 8)}`} · {candidate.transactionAt ? formatDate(candidate.transactionAt) : "Time unavailable"} · KES {formatMinorAmount(candidate.amountMinor)}</p>)}{issue.candidateRowNumbers?.map((candidateRow) => <p key={candidateRow} className="text-[10px] text-muted-foreground">Similar row in this file: #{candidateRow}</p>)}</div>)}{canManageImports && row.status === "POSSIBLE_DUPLICATE" && row.id && <div className="mt-2 flex flex-col gap-1"><Button size="sm" variant="outline" className="h-7 px-2 text-[10px]" onClick={() => void resolvePossibleDuplicate(row.id!, "IMPORT")} disabled={resolveMutation.isPending}>Import anyway</Button><Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-destructive" onClick={() => void resolvePossibleDuplicate(row.id!, "SKIP")} disabled={resolveMutation.isPending}>Skip row</Button></div>}</TableCell>{detailsQuery.data!.batch.sourceHeaders.map((_header, index) => <TableCell key={index} className="max-w-[220px] truncate text-xs">{row.values[index] === null || row.values[index] === undefined ? "" : String(row.values[index])}</TableCell>)}</TableRow>)}</TableBody></Table></div><p className="text-xs text-muted-foreground">Showing up to 20 source rows. Validation does not create financial transactions.</p></CardContent></Card>
+          <UjumuPanel>
+            <UjumuPanelHeader icon={<FileSpreadsheet />} title="Source Preview" description="Original values from the selected upload. These are preserved separately from normalized transaction data." />
+            <div className="space-y-3 p-5 pt-4"><div className="flex flex-wrap items-center gap-2"><Badge variant="neutral">{detailsQuery.data.batch.originalFilename}</Badge><Badge variant="neutral">{detailsQuery.data.batch.totalRows ?? 0} source rows</Badge>{detailsQuery.data.batch.worksheetName && <Badge variant="neutral">Sheet: {detailsQuery.data.batch.worksheetName}</Badge>}</div><div className="grid grid-cols-2 gap-2 sm:grid-cols-4"><div className="rounded-md border border-border p-3"><p className="text-xs text-muted-foreground">Valid</p><p className="font-financial text-lg font-semibold">{detailsQuery.data.batch.acceptedRows}</p></div><div className="rounded-md border border-border p-3"><p className="text-xs text-muted-foreground">Possible</p><p className="font-financial text-lg font-semibold">{detailsQuery.data.batch.possibleDuplicateRows}</p></div><div className="rounded-md border border-border p-3"><p className="text-xs text-muted-foreground">Duplicates</p><p className="font-financial text-lg font-semibold">{detailsQuery.data.batch.duplicateRows}</p></div><div className="rounded-md border border-border p-3"><p className="text-xs text-muted-foreground">Rejected</p><p className="font-financial text-lg font-semibold">{detailsQuery.data.batch.rejectedRows}</p></div></div><div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>#</TableHead><TableHead>Row State</TableHead>{detailsQuery.data.batch.sourceHeaders.map((header, index) => <TableHead key={`${header}-${index}`}>{header}</TableHead>)}</TableRow></TableHeader><TableBody>{detailsQuery.data.previewRows.map((row) => <TableRow key={row.rowNumber}><TableCell className="font-financial text-xs text-muted-foreground">{row.rowNumber}</TableCell><TableCell><Badge variant={row.status === "VALID" ? "success" : (row.status === "DUPLICATE" || row.status === "POSSIBLE_DUPLICATE") ? "warning" : row.status === "REJECTED" ? "danger" : "neutral"}>{row.status}</Badge>{row.errors?.map((issue) => <div key={issue.code} className="mt-1 max-w-[220px] space-y-1"><p className="text-[10px] text-destructive">{issue.message}</p>{issue.candidateTransactions?.map((candidate) => <p key={candidate.transactionId} className="rounded bg-muted/60 p-1 text-[10px] text-muted-foreground">Existing: {candidate.receiptCode ?? `#${candidate.transactionId.slice(0, 8)}`} · {candidate.transactionAt ? formatDate(candidate.transactionAt) : "Time unavailable"} · KES {formatMinorAmount(candidate.amountMinor)}</p>)}{issue.candidateRowNumbers?.map((candidateRow) => <p key={candidateRow} className="text-[10px] text-muted-foreground">Similar row in this file: #{candidateRow}</p>)}</div>)}{canManageImports && row.status === "POSSIBLE_DUPLICATE" && row.id && <div className="mt-2 flex flex-col gap-1"><Button size="sm" variant="outline" className="h-7 px-2 text-[10px]" onClick={() => void resolvePossibleDuplicate(row.id!, "IMPORT")} disabled={resolveMutation.isPending}>Import anyway</Button><Button size="sm" variant="ghost" className="h-7 px-2 text-[10px] text-destructive" onClick={() => void resolvePossibleDuplicate(row.id!, "SKIP")} disabled={resolveMutation.isPending}>Skip row</Button></div>}</TableCell>{detailsQuery.data!.batch.sourceHeaders.map((_header, index) => <TableCell key={index} className="max-w-[220px] truncate text-xs">{row.values[index] === null || row.values[index] === undefined ? "" : String(row.values[index])}</TableCell>)}</TableRow>)}</TableBody></Table></div><p className="text-xs text-muted-foreground">Showing up to 20 source rows. Validation does not create financial transactions.</p></div></UjumuPanel>
           {canManageImports && (detailsQuery.data.batch.status === "UPLOADED" || detailsQuery.data.batch.status === "READY_FOR_CONFIRMATION") && <ImportColumnMappingEditor batchId={selectedBatchId} headers={detailsQuery.data.batch.sourceHeaders} initialMapping={detailsQuery.data.batch.columnMapping} pending={validateMutation.isPending} onValidate={validateBatch} />}
           {canManageImports && detailsQuery.data.batch.status === "READY_FOR_CONFIRMATION" && <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-muted/30 p-3"><p className="text-sm text-muted-foreground">Review the counts above. Only valid, non-duplicate rows will become financial transactions.</p><Button onClick={() => void confirmBatch(selectedBatchId, detailsQuery.data!.batch.acceptedRows, detailsQuery.data!.batch.possibleDuplicateRows)} disabled={confirmMutation.isPending || detailsQuery.data.batch.acceptedRows === 0 || detailsQuery.data.batch.possibleDuplicateRows > 0}>{confirmMutation.isPending ? "Importing..." : `${detailsQuery.data.batch.possibleDuplicateRows > 0 ? `Resolve ${detailsQuery.data.batch.possibleDuplicateRows} possible duplicate${detailsQuery.data.batch.possibleDuplicateRows === 1 ? "" : "s"} first` : `Confirm & Import ${detailsQuery.data.batch.acceptedRows.toLocaleString()} transaction${detailsQuery.data.batch.acceptedRows === 1 ? "" : "s"}`}`}</Button></div>}
         </> : null}

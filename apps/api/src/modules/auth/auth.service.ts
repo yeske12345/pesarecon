@@ -1,9 +1,10 @@
-import { ConflictError } from "@ujumu/shared";
+import { ConflictError, ServiceUnavailableError } from "@ujumu/shared";
 import type { AuthContext, AuthSessionSummary, PublicUser } from "../../types/auth.js";
 import { UnauthorizedError } from "./auth.errors.js";
 import type { AuthRepository, AuthUserRecord } from "./auth.repository.js";
 import type { LoginBody, RegisterBody } from "./auth.schemas.js";
 import { hashPassword, verifyPasswordConstantTime } from "./password.js";
+import { generatePasswordResetToken, hashPasswordResetToken } from "./password-reset.js";
 import {
   DEFAULT_SESSION_TTL_MS,
   generateSessionToken,
@@ -17,8 +18,12 @@ export interface AuthSessionResult {
   maxAgeSeconds: number;
 }
 
+export type PasswordResetEmailSender = (recipient: string, token: string) => Promise<void>;
+
 export interface AuthServiceOptions {
   sessionTtlMs?: number;
+  passwordResetTtlMs?: number;
+  sendPasswordResetEmail?: PasswordResetEmailSender;
   now?: () => Date;
 }
 
@@ -29,6 +34,8 @@ export interface AuthService {
   authenticateSession(rawToken: string): Promise<AuthContext>;
   logout(sessionId: string): Promise<void>;
   getCurrentUser(userId: string): Promise<PublicUser>;
+  requestPasswordReset?(email: string): Promise<void>;
+  resetPassword?(input: { token: string; password: string }): Promise<void>;
 }
 
 function toPublicUser(user: AuthUserRecord): PublicUser {
@@ -46,6 +53,7 @@ export function createAuthService(
   options: AuthServiceOptions = {}
 ): AuthService {
   const sessionTtlMs = options.sessionTtlMs ?? DEFAULT_SESSION_TTL_MS;
+  const passwordResetTtlMs = options.passwordResetTtlMs ?? 30 * 60 * 1_000;
   const now = options.now ?? (() => new Date());
 
   async function issueSessionForUser(user: AuthUserRecord): Promise<AuthSessionResult> {
@@ -151,6 +159,46 @@ export function createAuthService(
       }
 
       return toPublicUser(user);
+    },
+
+    async requestPasswordReset(email) {
+      const sendEmail = options.sendPasswordResetEmail;
+      // Fail closed before looking up the email so missing mail configuration
+      // cannot reveal whether an address belongs to a Ujumu account.
+      if (!sendEmail) {
+        throw new ServiceUnavailableError("Password recovery is temporarily unavailable.");
+      }
+
+      const user = await repository.findUserByEmail(email.trim().toLowerCase());
+      if (!user || !user.isActive) return;
+
+      const token = generatePasswordResetToken();
+      const tokenHash = hashPasswordResetToken(token);
+      await repository.createPasswordResetToken({
+        userId: user.id,
+        tokenHash,
+        expiresAt: new Date(now().getTime() + passwordResetTtlMs),
+      });
+
+      try {
+        await sendEmail(user.email, token);
+      } catch {
+        // An undelivered link must not remain usable. The endpoint still returns
+        // the same generic response for known and unknown addresses.
+        await repository.revokePasswordResetToken(tokenHash, now()).catch(() => undefined);
+      }
+    },
+
+    async resetPassword(input) {
+      const passwordHash = await hashPassword(input.password);
+      const accepted = await repository.consumePasswordResetTokenAndSetPassword({
+        tokenHash: hashPasswordResetToken(input.token),
+        passwordHash,
+        now: now(),
+      });
+      if (!accepted) {
+        throw new UnauthorizedError("This reset link is invalid or expired.");
+      }
     },
   };
 }

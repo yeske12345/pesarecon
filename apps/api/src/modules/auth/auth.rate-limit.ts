@@ -1,4 +1,6 @@
+import type { DatabaseClient } from "@ujumu/database";
 import type { preHandlerHookHandler } from "fastify";
+import { createPostgresRateLimiter } from "../../lib/rate-limit.js";
 import { RateLimitError } from "./auth.errors.js";
 
 interface RateLimitBucket {
@@ -44,6 +46,33 @@ export function createAuthRateLimitHook(
       for (const [bucketKey, value] of buckets) {
         if (currentTime >= value.resetAt) buckets.delete(bucketKey);
       }
+    }
+  };
+}
+
+
+/**
+ * Shared PostgreSQL-backed authentication limiter used by the real API.
+ * The in-memory hook above is retained only for isolated tests that deliberately
+ * construct an app without a database.
+ */
+export function createPostgresAuthRateLimitHook(
+  getDb: () => DatabaseClient,
+  options: AuthRateLimitOptions & { namespace?: string } = {}
+): preHandlerHookHandler {
+  const limiter = createPostgresRateLimiter({
+    getDb,
+    namespace: options.namespace ?? "auth",
+    limit: options.maxRequests ?? 10,
+    windowMs: options.windowMs ?? 15 * 60 * 1_000,
+  });
+
+  return async (request, reply) => {
+    const routeKey = request.routeOptions.url ?? request.url.split("?")[0] ?? "unknown";
+    const decision = await limiter.check(`${request.ip}:${routeKey}`);
+    if (!decision.allowed) {
+      reply.header("retry-after", String(decision.retryAfterSeconds));
+      throw new RateLimitError(decision.retryAfterSeconds);
     }
   };
 }

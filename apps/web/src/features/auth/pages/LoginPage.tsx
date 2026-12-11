@@ -20,6 +20,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedReturn = searchParams.get("returnTo");
+  const passwordReset = searchParams.get("passwordReset") === "success";
   const returnTo = requestedReturn?.startsWith("/") && !requestedReturn.startsWith("//") ? requestedReturn : "/workspace/setup";
   const { login } = useAuth();
   const [submitError, setSubmitError] = React.useState<string | null>(null);
@@ -42,7 +43,7 @@ export function LoginPage() {
   if (isSubmitting) return <AuthLoadingScreen label="Signing you in" />;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
+    <main className="ujumu-auth flex min-h-screen items-center justify-center bg-background px-4 py-10">
       <div className="w-full max-w-md space-y-5">
         <div className="space-y-1 text-center">
           <img src="/ujumu-logo.svg" alt="Ujumu" className="mx-auto h-36 w-auto" />
@@ -54,6 +55,7 @@ export function LoginPage() {
             <CardDescription>Use your account to access your workspace.</CardDescription>
           </CardHeader>
           <CardContent>
+            {passwordReset && <p role="status" className="mb-4 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm text-foreground">Your password has been changed. Sign in with your new password.</p>}
             <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
               <div className="space-y-1.5">
                 <Label htmlFor="login-email">Email</Label>
@@ -61,7 +63,10 @@ export function LoginPage() {
                 {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="login-password">Password</Label>
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="login-password">Password</Label>
+                  <Link className="text-xs font-medium text-primary hover:underline" to="/forgot-password">Forgot password?</Link>
+                </div>
                 <Input id="login-password" type="password" autoComplete="current-password" {...register("password")} />
                 {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
               </div>

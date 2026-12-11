@@ -5,6 +5,21 @@
 **Environment:** local development only, synthetic data only
 **Release posture:** QA in progress; this document does not declare the beta production-ready.
 
+## Finalisation regression and implementation update (2026-12-06)
+
+The current uncommitted working tree was fully checked locally: **498 automated tests passed across 127 test files with zero failures/skips** (API 325, web 108, database 8, shared 41, reconciliation 16). Workspace typecheck, production build, Drizzle schema/migration check, repository lint command and git diff check all passed. Browser smoke passed 21/21, API financial acceptance 18/18, desktop financial browser acceptance 19/19, and mobile financial browser acceptance 19/19. All test data was synthetic.
+
+Newly verified reliability work:
+- Authentication login/registration, public Bearer API and public document-request portal use PostgreSQL-shared fixed-window limits with atomic upserts, capped counter growth and bounded expiry cleanup. The in-memory auth hook is only used by isolated tests that construct the app without a database.
+- Reconciliation completion (and aggregate unmatched-exception event), exception assignment and document-request creation write webhook outbox rows inside the source transaction. Rollback integration tests verify atomicity for those paths, not every mutation.
+- Webhook workers fail stale deliveries terminally after the configured final attempt; retries below the cap recover.
+- The overdue-document worker audits retry exhaustion after 20 failures and recovers an expired lease from a crash on the final attempt.
+- Recurring invoice templates support monthly, quarterly and annual cadence; manual idempotent draft generation; explicit human issuance; due/end-date rules; template/date uniqueness; snapshot amounts/customer details; and audit events. Drafts are excluded from reconciliation, allocations, receivables, cash-flow, reminders and issued-PDF downloads.
+- Exception evidence is a distinct tenant-scoped upload/retrieval/void-with-audit workflow. Both client document requests and exception evidence share a private local-file adapter with separate namespaces, 0700 directories, 0600 files, traversal/symlink rejection and collision-safe writes. This is not an object-store adapter.
+- Bank reconciliation now supports one-to-one exact full-amount bank-credit-to-invoice and bank-debit-to-expense evidence links. Strong/weak suggestions remain human-reviewed; uniqueness and concurrency controls, unlink audit history, tenant/role scope, direction/period database guards and month-end locks are tested. It does not split/part-match bank items, post to a ledger or handle bank fees automatically.
+
+This remains development-only. Webhook and overdue workers are separate processes and have not been deployed/supervised in production. Real KRA exports, accountant UAT, Safaricom production approval/credentials, live provider configuration, offsite backups, monitoring and independent security review remain external gates.
+
 ## 1. QA objective and rules
 
 Verify every roadmap feature against its actual acceptance contract, across API, database, browser, permissions, financial correctness and failure handling. A feature is **PASS** only when its implementation exists, its required tests pass, and its user-facing workflow is verified. A planned or provider-dependent capability is **NOT BUILT**, **PARTIAL** or **BLOCKED**, never PASS.
@@ -17,14 +32,14 @@ Preserve the existing worktree and local services. Do not reset, stash, clean, c
 
 These are known from the current Band 2–5 delivery documents and must remain visible in the outcome:
 
-- Recurring invoices (#15) are explicitly out of scope and are not implemented.
+- Recurring invoices (#15) now have template CRUD, month-end-safe monthly/quarterly/annual cadence, idempotent manual DRAFT generation, explicit issue action, audit, and draft exclusions from payment/receivables/reporting workflows. They are not automatically issued or sent.
 - Notification delivery (#9) has event dispatch and a WhatsApp transport foundation, but the local environment is dry-run by default, has no approved templates/credentials configured and has no email sender.
-- The collection portal (#31) is an upload-only expiring-link surface, not a full logged-in client inbox. Treat that narrower scope honestly.
+- The collection portal (#31) is an upload-only expiring-link surface, not a full logged-in client inbox. Exception evidence (#11) is a separate authenticated, tenant-scoped upload/retrieval workflow. Treat that narrower scope honestly.
 - Accounting connections (#33) include CSV export profiles and OAuth connection/health-check foundations. They do **not** synchronise invoices, expenses, customers or payments.
 - Daraja C2B (#34) is not delivered; production onboarding, client authorisation and provider credentials are prerequisites.
 - OCR and advanced anomaly detection (#35) are not delivered as a product capability.
-- Bank/eTIMS source formats and any claims of statutory correctness must be validated with anonymised, real-world sample exports before claiming broad format support. Ujumu does not file taxes or transmit eTIMS records.
-- Email/WhatsApp/API/webhook workers, shared production rate limiting, durable file storage, transactionally coupled source-event outbox, observability, backup/restore and independent security review have production caveats documented in Band 4/5.
+- Bank statement imports now support a limited one-to-one exact evidence-matching workflow for invoices and expenses. They do not support split/partial bank matches, a general ledger or automatic postings. Bank/eTIMS source formats and any claims of statutory correctness must be validated with anonymised, real-world sample exports before claiming broad format support. Ujumu does not file taxes or transmit eTIMS records.
+- Email/WhatsApp/API/webhook workers, durable production storage, full transactionally coupled source-event coverage, observability, offsite backup/restore and independent security review have production caveats documented in Band 4/5. Authentication, public API and upload rate limits are PostgreSQL-shared; selected webhook-producing source operations write the outbox in the source transaction. The private-file adapter currently uses local filesystem storage.
 
 Any feature not confirmed by code and an end-to-end test is marked **VERIFY** until proven. QA cannot convert a missing feature into a pass.
 
@@ -42,11 +57,11 @@ Any feature not confirmed by code and an end-to-end test is marked **VERIFY** un
 | 8 | Multi-branch and multi-till management | Create/edit/deactivate branches and till/paybill accounts; staff-to-branch scope; prevent cross-branch reads/writes; branch and consolidated totals reconcile | PARTIAL / branch entity and branch-scoped access absent; multiple payment accounts exist but are not branches |
 | 9 | Email/WhatsApp discrepancy notifications | Trigger each supported event; consent and opt-out; dry-run; template/credential absence; signed status callback; retry/dedupe and delivery-history accuracy | Partial/configuration-dependent; no real sender configured |
 | 10 | Public API and webhooks | Bearer-only auth; scopes, allow-list, expiry/revocation; HMAC; SSRF/DNS policy; retries, replay/deduplication, rate limits and tenant isolation | API-first development implementation; production caveats remain |
-| 11 | Mobile document and exception evidence upload | Mobile viewport upload; request/token scope, expiry/revocation, MIME/signature/size limits, private retrieval and no cross-client access; verify exception evidence separately from generic document upload | PARTIAL / mobile scoped document-request upload exists; a distinct exception-evidence upload workflow was not found |
+| 11 | Mobile document and exception evidence upload | Mobile viewport upload; request/token scope, expiry/revocation, MIME/signature/size limits, private retrieval and no cross-client access; verify exception evidence separately from generic document upload | Implemented locally: expiring upload-only client requests plus a distinct exception-evidence workflow with tenant/role scope, signature/size validation, private retrieval and void-with-audit retention. Accountant UAT and production storage operations remain |
 | 12 | Branded PDF invoices | Correct invoice/customer/business/payment data; no invented line items or tax; business isolation; content type, safe filename and no-store headers | Band 2 delivered; verify |
 | 13 | Customer account statements | Opening + dated invoice debits + allocation credits + reversal debits = closing balance; date boundaries, customer/business isolation, CSV/PDF formula-injection safety | Band 2 delivered; verify |
 | 14 | WhatsApp-ready payment reminders | Message equals current outstanding amount; paid/void ineligible; safe phone normalisation; no automatic send; stale invoice and XSS/input cases | Band 2 delivered; share/copy only |
-| 15 | Recurring invoices | Template validation, calendar cadence, idempotent draft generation, no automatic issue, correct customer/business scope and audit | **NOT BUILT / explicitly out of Band 2 scope** |
+| 15 | Recurring invoices | Template validation, calendar cadence, idempotent draft generation, no automatic issue, correct customer/business scope and audit | IMPLEMENTED LOCALLY: API/UI/schema and PostgreSQL integration, route and calendar tests pass; pilot UAT and production release checks remain |
 | 16 | Payment ageing and credit control | Business-timezone ageing buckets, no-due-date bucket, reversal-aware amounts; payment promise state transitions, concurrency and audit; promises never mutate balances | Band 2 delivered; verify |
 | 17 | Expense register and receipt attachments | Create/edit/void/paid; exact amounts/categories; private receipt signature/type/size checks; authenticated scoped download/delete; audit and period-lock interaction | Band 3 delivered; verify |
 | 18 | Recurring expense templates | Weekly/monthly/quarterly/annual occurrence calculation; end-of-month/leap-year boundaries; idempotent manual draft generation; no hidden worker | Band 3 delivered; explicit manual generation |
@@ -63,7 +78,7 @@ Any feature not confirmed by code and an end-to-end test is marked **VERIFY** un
 | 29 | Month review, approval and period locking | Separation of duties; all transition permissions; reasoned request-changes/reopen; database-level guards across every dated financial table; concurrent writes vs lock | Band 5 delivered; verify API + direct DB paths |
 | 30 | Reusable close templates | Starter/custom template CRUD; immutable generated snapshots; idempotent generation; month-end due-day clamp; business/workspace isolation | Band 5 delivered; verify |
 | 31 | Client collection portal | Mobile upload-only page; token expiry/revocation, request scope, file restrictions, count limits and isolation; explicitly distinguish from a logged-in client inbox | Upload-only portal delivered; logged-in inbox not built |
-| 32 | Bank statement reconciliation | Import/validate bank rows; exact and suggested evidence; duplicate protection; link/unlink/review; reconcile bank totals and allocation effects; tenant isolation | PARTIAL / bank statement imports and assisted M-Pesa/eTIMS evidence suggestions exist; general-purpose bank reconciliation remains documented as planned |
+| 32 | Bank statement reconciliation | Import/validate bank rows; exact and suggested evidence; duplicate protection; link/unlink/review; reconcile bank totals and allocation effects; tenant isolation | Partial MVP now implemented: period-level bank credits/debits; exact one-to-one invoice-credit and expense-debit evidence links; human-confirmed suggestions; duplicate/concurrency protection; unlink history; audit and closed-period guards. Not a general ledger: split/partial bank matching, bank fees and automatic postings remain unsupported |
 | 33 | Accounting exports/integrations | CSV profile preview and totals; OAuth state one-use/expiry; encrypted token vault; tenant binding; refresh/disconnect; provider health checks; confirm no financial sync is claimed | Partial: export profiles + OAuth health checks; financial sync not built |
 | 34 | Safaricom Daraja C2B integration | When implemented: signed/verified callback, duplicate event idempotency, account/till binding, amount/receipt validation, retry safety, reconciliation provenance, sandbox certification then approved production test | **NOT BUILT / provider onboarding prerequisite** |
 | 35 | OCR and advanced anomaly detection | When implemented: fixture corpus, extraction accuracy/confidence, unsupported files, adversarial PDFs/images, explainable anomaly reasons, human approval and zero silent posting | **NOT BUILT / exploratory roadmap item** |
@@ -220,12 +235,12 @@ A passing automated suite proves the tested code paths, not the completion of ev
 
 | Feature | Current disposition | What remains |
 |---:|---|---|
-| 7 | PARTIAL | Schedule calculations and run logic have tests; the deployed scheduler/worker lifecycle and recovery have not been proven operational |
+| 7 | PARTIAL | Schedule calculations, durable PostgreSQL claim/lease handling, stale-run recovery, the schedule-run executor and `pnpm --filter @ujumu/api reconciliation:schedules:worker` now exist and are integration-tested locally. The worker is not yet deployed/supervised with production monitoring |
 | 8 | PARTIAL | Multiple payment accounts exist; branch entities, branch-level membership and branch-scoped reporting are not implemented |
 | 9 | PARTIAL | Event/outbox and WhatsApp transport foundation exist; real WhatsApp sending is dry-run/configuration-dependent and no email sender is configured |
-| 10 | PARTIAL | Public API/webhooks exist in development; production shared rate limiting, durable worker operation and atomic source-event delivery need hardening |
+| 10 | PARTIAL | Authentication, public API and public document-request rate limits are PostgreSQL-shared; reconciliation completion, exception assignment and document-request creation write events atomically. Selected source-event paths are transactionally coupled, other event-producing mutations need review, and workers require deployment/supervision |
 | 11 | PARTIAL | Scoped mobile document-request upload exists; a distinct exception-evidence workflow was not verified |
-| 15 | NOT BUILT | Recurring invoice generation is not implemented |
+| 15 | IMPLEMENTED LOCALLY | Monthly/quarterly/annual templates; calendar-safe month-end cadence; idempotent manual DRAFT generation; explicit issue action; audit; DRAFT exclusion from allocation, reminders, PDF, receivables, reconciliation and reports. No automatic issue/send/scheduler. |
 | 21 | PARTIAL | Synthetic CSV/XLSX parser and persisted import flow tested; anonymised KRA-export format acceptance is outstanding |
 | 22 | PARTIAL | Synthetic sales-to-bank evidence matching and human review tested; authentic sample acceptance and accountant UAT remain |
 | 23 | PARTIAL | Synthetic purchase parser and persisted import flow tested; anonymised KRA-export format acceptance is outstanding |
@@ -244,8 +259,8 @@ The other roadmap areas have implementation and automated-test coverage in the c
 - Feature-by-feature accountant UAT for all 35 items, especially branded PDFs, reports, customer statements, alias edge cases, bulk exception handling, permissions and month-end review on the actual UI.
 - Anonymised, accountant-approved KRA/eTIMS exports from the intended source systems. Synthetic fixtures are not proof of real-world file compatibility.
 - Scheduler, notification and webhook workers tested as deployed processes with restart, retry, duplicate-delivery and lease-recovery scenarios.
-- Production object storage and private document retrieval; production secrets, email/WhatsApp provider setup and explicit consent/template approval.
-- Shared/distributed API rate limiting, durable/atomic event delivery, worker health, redacted logs, alerting and operational runbooks.
+- Durable production volume/object-storage adapter, retention policy and backup operations for the already-private local upload workflows; production secrets, email/WhatsApp provider setup and explicit consent/template approval.
+- Review of remaining source-event/outbox paths, worker deployment/health, redacted logs, alerting and operational runbooks. Authentication, public API and document-request limits are PostgreSQL-shared.
 - Fresh production-like migration and backup/restore rehearsals, import-size/load tests, concurrency tests and an independent security review.
 - Explicit pilot scope and product copy that do not promise branches, recurring invoices, full bank reconciliation, accounting data sync, Daraja, OCR or a logged-in client inbox until those capabilities exist and pass QA.
 
@@ -259,5 +274,24 @@ The other roadmap areas have implementation and automated-test coverage in the c
 | 2026-12-06 | Desktop financial browser acceptance | **19/19 passed** | `pnpm e2e:financial-browser` |
 | 2026-12-06 | Mobile financial browser acceptance | **19/19 passed** | `UJUMU_E2E_MOBILE=1 pnpm e2e:financial-browser` |
 | 2026-12-06 | Typecheck, build, DB schema and diff checks | **All passed** | `/tmp/ujumu-qa-final-static.log` |
+| 2026-12-06 | Current working-tree workspace regression | **476 passed, 0 failed, 0 skipped across 119 test files** (API 304, web 107, database 8, shared 16, reconciliation 41) | /tmp/ujumu-final2-tests.log |
+| 2026-12-06 | Final working-tree static checks | **Typecheck, production build, Drizzle check, lint and diff check all passed after PostgreSQL auth throttling** | /tmp/ujumu-final2-typecheck.log; /tmp/ujumu-final2-build.log; /tmp/ujumu-final2-dbcheck.log; /tmp/ujumu-final2-lint.log; /tmp/ujumu-final2-diffcheck.log |
+| 2026-12-06 | Current working-tree browser smoke | **21/21 passed** | /tmp/ujumu-final2-smoke.log |
+| 2026-12-06 | Current working-tree API financial acceptance | **18/18 passed** | /tmp/ujumu-final2-financial-api.log |
+| 2026-12-06 | Current working-tree desktop financial browser acceptance | **19/19 passed** | /tmp/ujumu-final2-financial-desktop.log |
+| 2026-12-06 | Current working-tree mobile financial browser acceptance | **19/19 passed** | /tmp/ujumu-final2-financial-mobile.log |
+| 2026-12-06 | Rate-limit, outbox, webhook lease and overdue-worker terminal-failure checks | **Focused PostgreSQL and route tests passed** | /tmp/ujumu-final-focused-tests.log; /tmp/ujumu-outbox-transactional-tests.log; /tmp/ujumu-overdue-tests.log |
+| 2026-12-06 | Authentication rate limits across independent API hook instances | **Passed** | /tmp/ujumu-auth-shared-tests.log |
+| 2026-12-06 | Final post-auth-limiter browser and financial acceptance | **Browser smoke 21/21; API 18/18; desktop 19/19; mobile 19/19** | /tmp/ujumu-final2-smoke.log; /tmp/ujumu-final2-financial-api.log; /tmp/ujumu-final2-financial-desktop.log; /tmp/ujumu-final2-financial-mobile.log |
+| 2026-12-06 | Final full workspace regression with PostgreSQL integration enabled | **498 passed, 0 failed, 0 skipped across 127 test files** (API 325, web 108, database 8, shared 41, reconciliation 16) | /tmp/ujumu-final4-tests.log |
+| 2026-12-06 | Final expanded static checks | **Typecheck, production build, Drizzle schema/migration check, lint and diff check all passed** | /tmp/ujumu-final3-typecheck.log; /tmp/ujumu-final3-build.log; /tmp/ujumu-final3-dbcheck.log; /tmp/ujumu-final3-lint.log; /tmp/ujumu-final3-diffcheck.log |
+| 2026-12-06 | Final expanded browser and financial acceptance | **Browser smoke 21/21; API 18/18; desktop 19/19; mobile 19/19** | /tmp/ujumu-final3-smoke.log; /tmp/ujumu-final3-financial-api.log; /tmp/ujumu-final3-financial-desktop.log; /tmp/ujumu-final3-financial-mobile.log |
+| 2026-12-06 | New bank reconciliation and storage evidence checks | **Bank suggestions + PostgreSQL one-to-one/period-lock integration; private storage permissions/traversal/symlink tests passed** | /tmp/ujumu-bank-core-final.log; /tmp/ujumu-storage-final-tests.log |
+| 2026-12-06 | Reconciliation schedule worker lifecycle | **3 unit tests plus PostgreSQL stale-lease recovery and due-run execution passed** | /tmp/ujumu-schedule-worker-tests.log; /tmp/ujumu-final4-tests.log |
+| 2026-12-06 | Final post-recurring-invoice workspace regression | **485 passed, 0 failed, 0 skipped across 122 test files** (API 312, web 108, database 8, shared 16, reconciliation 41) | /tmp/ujumu-post-recurring-tests.log |
+| 2026-12-06 | Final post-recurring-invoice static checks | **Typecheck, production build, Drizzle check, lint and diff check all passed** | /tmp/ujumu-post-recurring-typecheck.log; /tmp/ujumu-post-recurring-build.log; /tmp/ujumu-post-recurring-dbcheck.log; /tmp/ujumu-post-recurring-lint.log; /tmp/ujumu-post-recurring-diffcheck.log |
+| 2026-12-06 | Final post-recurring-invoice browser and financial acceptance | **Browser smoke 21/21; API 18/18; desktop 19/19; mobile 19/19** | /tmp/ujumu-post-recurring-smoke.log; /tmp/ujumu-post-recurring-financial-api.log; /tmp/ujumu-post-recurring-financial-desktop.log; /tmp/ujumu-post-recurring-financial-mobile.log |
+| 2026-12-06 | Recurring-invoice-specific QA | **16 focused checks passed**, including route, calendar, PostgreSQL idempotency/tenant scope, allocation rejection, draft PDF/reminder suppression and invoice UI | /tmp/ujumu-recurring-final-focused-2.log; /tmp/ujumu-recurring-invoice-web-tests.log |
+
 
 **QA status: automated regression green; not yet a production or real-client release approval.**

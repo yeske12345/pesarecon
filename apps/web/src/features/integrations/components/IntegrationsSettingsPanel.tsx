@@ -1,8 +1,8 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ExternalLink, Link2Off, RefreshCw, Unplug } from "lucide-react";
+import { CheckCircle2, ExternalLink, RefreshCw, Unplug } from "lucide-react";
+import { UjumuPanel, UjumuPanelHeader, UjumuPill } from "@/components/design/ujumu";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useBusinessContext } from "@/hooks/use-business-context";
 import { apiRequest } from "@/lib/api-client";
 
@@ -64,13 +64,15 @@ export function IntegrationsSettingsPanel() {
   });
 
   return (
-    <Card className="max-w-4xl">
-      <CardHeader>
-        <CardTitle>Accounting connections</CardTitle>
-        <CardDescription>Connect this business to an accounting provider. Authorisation is read-only at this stage; Ujumu will not create or alter accounting records.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {message && <p role="status" className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">{message}</p>}
+    <UjumuPanel>
+      <UjumuPanelHeader
+        icon={<ExternalLink />}
+        eyebrow="Connected tools"
+        title="Accounting connections"
+        description="Connect this business to an accounting provider. Authorisation is read-only at this stage; Ujumu will not create or alter accounting records."
+      />
+      <div className="space-y-3 p-5 pt-4">
+        {message && <p role="status" className="rounded-xl border border-border/70 bg-muted/40 px-3 py-2 text-sm text-muted-foreground">{message}</p>}
         {query.isLoading && <p className="text-sm text-muted-foreground">Loading provider status...</p>}
         {query.isError && <p role="alert" className="text-sm text-destructive">{query.error.message}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
@@ -80,15 +82,15 @@ export function IntegrationsSettingsPanel() {
             const connected = connection?.status === "CONNECTED";
             const tenants = Array.isArray(connection?.providerMetadata.tenants) ? connection.providerMetadata.tenants as Array<{ tenantId: string; tenantName: string }> : [];
             return (
-              <div key={provider} className="rounded-xl border border-border p-4">
+              <div key={provider} className="rounded-2xl border border-border/70 bg-card p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="font-semibold text-foreground">{labels[provider]}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{connected ? (String(connection?.providerMetadata.tenantName ?? connection?.providerMetadata.organizationName ?? "Connected account")) : item.configured ? "Ready to authorise" : "Server credentials not configured"}</p>
                   </div>
-                  <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${connected ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : connection?.status === "ERROR" ? "bg-red-500/10 text-red-700 dark:text-red-300" : "bg-muted text-muted-foreground"}`}>
+                  <UjumuPill tone={connected ? "success" : connection?.status === "ERROR" ? "blocked" : "neutral"}>
                     {connected ? "Connected" : connection?.status === "ERROR" ? "Needs reconnect" : "Not connected"}
-                  </span>
+                  </UjumuPill>
                 </div>
                 {connected && provider === "XERO" && tenants.length > 1 && (
                   <div className="mt-3 space-y-1.5">
@@ -115,7 +117,7 @@ export function IntegrationsSettingsPanel() {
           })}
         </div>
         <p className="text-xs leading-relaxed text-muted-foreground">Each provider must first be registered by the Ujumu operator. Its client ID, secret and exact callback URL must be configured on the server. This connection step does not upload, modify or sync invoices, expenses or payments.</p>
-      </CardContent>
-    </Card>
+      </div>
+    </UjumuPanel>
   );
 }

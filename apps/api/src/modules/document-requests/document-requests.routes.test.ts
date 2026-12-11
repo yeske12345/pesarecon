@@ -136,6 +136,10 @@ async function setup() {
     env: { ...env, APP_PUBLIC_URL: "https://app.ujumu.test" },
     logger: false,
     authService,
+    documentRequestsRateLimiters: {
+      read: { async check() { return { allowed: true, remaining: 119, retryAfterSeconds: 60 }; } },
+      upload: { async check() { return { allowed: true, remaining: 19, retryAfterSeconds: 60 }; } },
+    },
     documentRequestsService: createDocumentRequestsService(fakeRepository(), {
       uploadDirectory,
       maxFileSizeBytes: 10 * 1_024 * 1_024,

@@ -38,6 +38,12 @@ export interface CreateSessionInput {
   expiresAt: Date;
 }
 
+export interface CreatePasswordResetTokenInput {
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+}
+
 export interface AuthRepository {
   findUserByEmail(email: string): Promise<AuthUserRecord | null>;
   hasValidWorkspaceInvitation(email: string, token: string): Promise<boolean>;
@@ -46,6 +52,13 @@ export interface AuthRepository {
   createSession(input: CreateSessionInput): Promise<AuthSessionRecord>;
   findSessionWithUserByTokenHash(tokenHash: string): Promise<SessionWithUserRecord | null>;
   revokeSessionById(sessionId: string, revokedAt: Date): Promise<void>;
+  createPasswordResetToken(input: CreatePasswordResetTokenInput): Promise<void>;
+  revokePasswordResetToken(tokenHash: string, usedAt: Date): Promise<void>;
+  consumePasswordResetTokenAndSetPassword(input: {
+    tokenHash: string;
+    passwordHash: string;
+    now: Date;
+  }): Promise<boolean>;
 }
 
 interface JoinedSessionUserRow {
@@ -245,6 +258,63 @@ export function createPostgresAuthRepository(database: DatabaseClient): AuthRepo
         SET revoked_at = ${revokedAt.toISOString()}
         WHERE id = ${sessionId} AND revoked_at IS NULL
       `;
+    },
+
+    async createPasswordResetToken(input) {
+      await sql.begin(async (transaction) => {
+        // Serialize reset-link issuance for this user, even under concurrent requests.
+        await transaction`
+          SELECT id FROM users WHERE id = ${input.userId} FOR UPDATE
+        `;
+        // A fresh request invalidates any older unused links for this user.
+        await transaction`
+          UPDATE password_reset_tokens
+          SET used_at = now()
+          WHERE user_id = ${input.userId} AND used_at IS NULL
+        `;
+        await transaction`
+          INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+          VALUES (${input.userId}, ${input.tokenHash}, ${input.expiresAt.toISOString()})
+        `;
+      });
+    },
+
+    async revokePasswordResetToken(tokenHash, usedAt) {
+      await sql`
+        UPDATE password_reset_tokens
+        SET used_at = ${usedAt.toISOString()}
+        WHERE token_hash = ${tokenHash} AND used_at IS NULL
+      `;
+    },
+
+    async consumePasswordResetTokenAndSetPassword(input) {
+      return sql.begin(async (transaction) => {
+        // Claim the token and change the password in one transaction. Only one
+        // concurrent request can claim a given, unexpired token.
+        const [claimed] = await transaction<{ userId: string }[]>`
+          UPDATE password_reset_tokens
+          SET used_at = ${input.now.toISOString()}
+          WHERE token_hash = ${input.tokenHash}
+            AND used_at IS NULL
+            AND expires_at > ${input.now.toISOString()}
+          RETURNING user_id AS "userId"
+        `;
+        if (!claimed) return false;
+
+        await transaction`
+          UPDATE users
+          SET password_hash = ${input.passwordHash}, updated_at = ${input.now.toISOString()}
+          WHERE id = ${claimed.userId}
+        `;
+        // Password change terminates all current sessions, including the
+        // session used to request the reset.
+        await transaction`
+          UPDATE sessions
+          SET revoked_at = ${input.now.toISOString()}
+          WHERE user_id = ${claimed.userId} AND revoked_at IS NULL
+        `;
+        return true;
+      });
     },
   };
 }

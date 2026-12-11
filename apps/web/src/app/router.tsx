@@ -6,6 +6,8 @@ import { AuthLoadingScreen } from "@/features/auth/components/AuthLoadingScreen"
 
 const LoginPage = React.lazy(() => import("@/features/auth/pages/LoginPage").then((module) => ({ default: module.LoginPage })));
 const RegisterPage = React.lazy(() => import("@/features/auth/pages/RegisterPage").then((module) => ({ default: module.RegisterPage })));
+const ForgotPasswordPage = React.lazy(() => import("@/features/auth/pages/ForgotPasswordPage").then((module) => ({ default: module.ForgotPasswordPage })));
+const ResetPasswordPage = React.lazy(() => import("@/features/auth/pages/ResetPasswordPage").then((module) => ({ default: module.ResetPasswordPage })));
 const WorkspaceAddPage = React.lazy(() => import("@/features/workspaces/pages/WorkspaceAddPage").then((module) => ({ default: module.WorkspaceAddPage })));
 const WorkspaceSetupPage = React.lazy(() => import("@/features/workspaces/pages/WorkspaceSetupPage").then((module) => ({ default: module.WorkspaceSetupPage })));
 const BusinessesPage = React.lazy(() => import("@/features/businesses/pages/BusinessesPage").then((module) => ({ default: module.BusinessesPage })));
@@ -64,10 +66,17 @@ export function AppRouter() {
     <BrowserRouter>
       <React.Suspense fallback={<PageLoadingFallback />}>
         <Routes>
+          {import.meta.env.DEV && import.meta.env.VITE_DEV_AUTH_BYPASS === "true" ? (
+            <Route path="/login" element={<Navigate to="/dashboard" replace />} />
+          ) : null}
           <Route element={<PublicOnly />}>
-            <Route path="/login" element={<LoginPage />} />
+            {!(import.meta.env.DEV && import.meta.env.VITE_DEV_AUTH_BYPASS === "true") ? (
+              <Route path="/login" element={<LoginPage />} />
+            ) : null}
             <Route path="/register" element={<RegisterPage />} />
           </Route>
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/workspace/add" element={<WorkspaceAddPage />} />
           <Route path="/portal/:token" element={<DocumentPortalPage />} />
           <Route element={<RequireAuth />}>

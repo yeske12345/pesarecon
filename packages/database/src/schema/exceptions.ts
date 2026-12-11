@@ -1,13 +1,15 @@
 import type { ExceptionStatus, ExceptionType } from "@ujumu/shared";
 import { sql } from "drizzle-orm";
 import {
+  check,
   foreignKey,
   index,
+  integer,
   pgTable,
   text,
   uuid,
-  varchar,
   uniqueIndex,
+  varchar,
 } from "drizzle-orm/pg-core";
 import {
   createdAtColumn,
@@ -47,6 +49,7 @@ export const exceptions = pgTable(
     resolvedAt: nullableTimestampColumn("resolved_at"),
   },
   (table) => [
+    uniqueIndex("exceptions_business_id_id_unique").on(table.businessId, table.id),
     foreignKey({
       name: "exceptions_business_run_fk",
       columns: [table.businessId, table.reconciliationRunId],
@@ -74,3 +77,40 @@ export const exceptions = pgTable(
 
 export type ExceptionRecord = typeof exceptions.$inferSelect;
 export type NewExceptionRecord = typeof exceptions.$inferInsert;
+
+
+/**
+ * Supporting files for a specific exception are separate from client document
+ * requests. Voids are soft, audited events; original evidence is retained.
+ */
+export const exceptionEvidence = pgTable(
+  "exception_evidence",
+  {
+    id: uuidPrimaryKey(),
+    businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "restrict" }),
+    exceptionId: uuid("exception_id").notNull(),
+    storageKey: varchar("storage_key", { length: 80 }).notNull().unique(),
+    originalFilename: varchar("original_filename", { length: 255 }).notNull(),
+    contentType: varchar("content_type", { length: 120 }).notNull(),
+    fileHash: varchar("file_hash", { length: 64 }).notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    uploadedBy: uuid("uploaded_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAtColumn(),
+    voidedAt: nullableTimestampColumn("voided_at"),
+    voidedBy: uuid("voided_by").references(() => users.id, { onDelete: "set null" }),
+    voidReason: text("void_reason"),
+  },
+  (table) => [
+    foreignKey({
+      name: "exception_evidence_business_exception_fk",
+      columns: [table.businessId, table.exceptionId],
+      foreignColumns: [exceptions.businessId, exceptions.id],
+    }),
+    check("exception_evidence_size_positive", sql`${table.sizeBytes} BETWEEN 1 AND 26214400`),
+    check("exception_evidence_void_consistency", sql`(${table.voidedAt} IS NULL AND ${table.voidedBy} IS NULL AND ${table.voidReason} IS NULL) OR (${table.voidedAt} IS NOT NULL AND ${table.voidReason} IS NOT NULL)`),
+    index("exception_evidence_business_exception_created_idx").on(table.businessId, table.exceptionId, table.createdAt),
+  ]
+);
+
+export type ExceptionEvidenceRecord = typeof exceptionEvidence.$inferSelect;
+export type NewExceptionEvidenceRecord = typeof exceptionEvidence.$inferInsert;

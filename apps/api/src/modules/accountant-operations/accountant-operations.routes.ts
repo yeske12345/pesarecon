@@ -9,6 +9,7 @@ import { createAuthenticateHook } from "../../plugins/authenticate.js";
 import { UnauthorizedError } from "../auth/auth.errors.js";
 import type { AuthService } from "../auth/auth.service.js";
 import { createPostgresAccountantOperationsRepository } from "./accountant-operations.repository.js";
+import { createPostgresBankReconciliationRepository } from "./bank-reconciliation.repository.js";
 import { createAccountantOperationsService, type AccountantOperationsService } from "./accountant-operations.service.js";
 import type { AccountantImportSource } from "./accountant-operations.domain.js";
 
@@ -20,6 +21,9 @@ const closeParams=z.object({businessId:z.string().uuid(),period:z.string().regex
 const sourceSchema=z.enum(["BANK_STATEMENT","ETIMS_SALES","ETIMS_PURCHASES"]);
 const closeBody=z.object({workspaceId:z.string().uuid(),status:z.enum(["NOT_STARTED","IN_REVIEW","READY_FOR_FILING","CLOSED"]),notes:z.string().max(4000).nullable().optional()}).strict();
 const periodQuery=z.object({period:z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)});
+const bankMatchParams=z.object({businessId:z.string().uuid(),matchId:z.string().uuid()});
+const bankMatchBody=z.object({period:z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),bankEntryId:z.string().uuid(),targetType:z.enum(["INVOICE","EXPENSE"]),targetId:z.string().uuid(),note:z.string().trim().min(4).max(2000)}).strict();
+const bankUnlinkBody=z.object({period:z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),reason:z.string().trim().min(4).max(2000)}).strict();
 const evidenceReviewBody=z.object({
   period:z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
   reviewType:z.enum(["MPESA_SETTLEMENT","ETIMS_BANK","BANK_ENTRY","ETIMS_RECORD","BANK_STATEMENT"]),
@@ -121,6 +125,41 @@ const routes:FastifyPluginAsync<AccountantOperationsRoutesOptions>=async(app,opt
       bankEntryId:body.bankEntryId??null,etimsRecordId:body.etimsRecordId??null,batchId:body.batchId??null,
       matchedMpesaTransactionIds:body.matchedMpesaTransactionIds??[],note:body.note,
     });
+    return {data:result};
+  });
+
+  app.get("/businesses/:businessId/accountant-operations/bank-reconciliation",{preHandler:[authenticate]},async request=>{
+    if(!request.auth)throw new UnauthorizedError();
+    if(!app.db)throw new ServiceUnavailableError("Database connection is not configured.");
+    const {businessId}=parseParams(businessParams,request.params);
+    const query=parseBody(periodQuery,request.query);
+    const result=await createPostgresBankReconciliationRepository(app.db as DatabaseClient).get(businessId,query.period,request.auth.userId);
+    if(!result)throw new NotFoundError("Business not found or access denied.");
+    return {data:result};
+  });
+
+  app.post("/businesses/:businessId/accountant-operations/bank-reconciliation/matches",{preHandler:[authenticate]},async request=>{
+    if(!request.auth)throw new UnauthorizedError();
+    if(!app.db)throw new ServiceUnavailableError("Database connection is not configured.");
+    const {businessId}=parseParams(businessParams,request.params);
+    const body=parseBody(bankMatchBody,request.body);
+    const result=await createPostgresBankReconciliationRepository(app.db as DatabaseClient).confirm({
+      businessId,userId:request.auth.userId,period:body.period,bankEntryId:body.bankEntryId,
+      targetType:body.targetType,targetId:body.targetId,note:body.note,
+    });
+    if(!result)throw new NotFoundError("Business not found or access denied.");
+    return {data:result};
+  });
+
+  app.post("/businesses/:businessId/accountant-operations/bank-reconciliation/matches/:matchId/unlink",{preHandler:[authenticate]},async request=>{
+    if(!request.auth)throw new UnauthorizedError();
+    if(!app.db)throw new ServiceUnavailableError("Database connection is not configured.");
+    const {businessId,matchId}=parseParams(bankMatchParams,request.params);
+    const body=parseBody(bankUnlinkBody,request.body);
+    const result=await createPostgresBankReconciliationRepository(app.db as DatabaseClient).unlink({
+      businessId,userId:request.auth.userId,period:body.period,matchId,reason:body.reason,
+    });
+    if(!result)throw new NotFoundError("Business not found or access denied.");
     return {data:result};
   });
 

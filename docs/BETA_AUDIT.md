@@ -107,7 +107,7 @@ B2 identity, sessions and workspace is implemented on `beta-build`:
 - Registration, login, logout, current-user lookup, scrypt password hashing, hashed opaque session tokens, expiry checks and revocation are wired to PostgreSQL.
 - Session cookies are HttpOnly, SameSite=Lax, scoped to `/`, and Secure in production.
 - Auth mutations reject cross-site Fetch Metadata and mismatched Origin/Host/Protocol requests. Requests without Origin remain usable by non-browser clients; browser cookie requests are same-origin.
-- Registration/login/logout are rate-limited to 10 requests per IP per route per 15-minute window, with `Retry-After` on 429. This is an in-process limiter for the single-instance beta; a shared store is required before horizontal scaling.
+- Registration/login/logout are rate-limited to 10 requests per IP per route per 15-minute window, with `Retry-After` on 429. The database-backed API runtime uses PostgreSQL-shared buckets across instances; an in-memory hook is retained only for isolated no-database tests.
 - Credential failures use the same generic invalid-email-or-password response.
 - Workspace create/list/detail endpoints require an authenticated session. Creation atomically inserts the workspace and OWNER membership. Lists and detail lookups are scoped to the requesting user's membership; non-members receive 404 rather than learning that a workspace exists.
 - Frontend now has a session-aware API client, registration/login pages, protected routes, workspace setup, and sign-out. Vite proxies `/api` to the local Fastify API during development.

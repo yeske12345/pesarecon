@@ -65,7 +65,7 @@ export function Sidebar({ openMobile, onCloseMobile }: SidebarProps) {
             </span>
             <span className="min-w-0 leading-tight">
               <span className="block text-[15px] font-bold tracking-[-0.035em] text-white">Ujumu</span>
-              <span className="mt-1 block text-[9px] font-bold uppercase tracking-[0.2em] text-[#78D9A2]">M-Pesa Ledger</span>
+              <span className="mt-1 block text-[9px] font-bold uppercase tracking-[0.2em] text-white">M-Pesa Ledger</span>
             </span>
           </NavLink>
 
@@ -73,7 +73,7 @@ export function Sidebar({ openMobile, onCloseMobile }: SidebarProps) {
             type="button"
             onClick={onCloseMobile}
             aria-label="Close navigation menu"
-            className="rounded-lg p-2 text-sidebar-muted transition-colors hover:bg-sidebar-accent hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78D9A2] lg:hidden"
+            className="rounded-lg p-2 text-white transition-colors hover:bg-sidebar-accent hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#78D9A2] lg:hidden"
           >
             <X className="h-4 w-4" />
           </button>
@@ -86,7 +86,7 @@ export function Sidebar({ openMobile, onCloseMobile }: SidebarProps) {
               <section key={group} className="space-y-2" aria-label={groupLabels[group]}>
                 <div className="flex items-center gap-2 px-3">
                   <span className="h-1 w-1 rounded-full bg-[#55c98a]/80" aria-hidden="true" />
-                  <p className="text-[9px] font-bold uppercase tracking-[0.19em] text-sidebar-muted/75">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.19em] text-white">
                     {groupLabels[group]}
                   </p>
                   {groupIndex === 0 ? <span className="ml-auto h-px flex-1 bg-sidebar-border/70" aria-hidden="true" /> : null}
@@ -102,7 +102,7 @@ export function Sidebar({ openMobile, onCloseMobile }: SidebarProps) {
                               "ujumu-nav-link group relative flex min-h-[42px] items-center gap-3 rounded-xl px-3 text-[12.5px] font-medium transition-all duration-150",
                               isActive
                                 ? "ujumu-nav-link-active text-white"
-                                : "text-sidebar-foreground/70 hover:bg-sidebar-accent/75 hover:text-white"
+                                : "text-white hover:bg-sidebar-accent/75 hover:text-white"
                             )}>
                               <span className={cn(
                                 "grid h-[27px] w-[27px] shrink-0 place-items-center rounded-lg transition-all duration-150",
@@ -128,7 +128,7 @@ export function Sidebar({ openMobile, onCloseMobile }: SidebarProps) {
           })}
           {hasMoreBelow ? (
             <div className="ujumu-sidebar-scroll-cue sticky bottom-0 -mt-2 flex h-10 items-end justify-center pb-1" aria-hidden="true">
-              <span className="flex items-center gap-1 rounded-full border border-white/10 bg-sidebar/95 px-2.5 py-1 text-[8px] font-semibold tracking-[0.16em] text-sidebar-muted shadow-lg">
+              <span className="flex items-center gap-1 rounded-full border border-white/10 bg-sidebar/95 px-2.5 py-1 text-[8px] font-semibold tracking-[0.16em] text-white shadow-lg">
                 <ChevronDown className="h-3 w-3 text-[#78D9A2]" /> SCROLL FOR MORE
               </span>
             </div>
@@ -143,23 +143,23 @@ export function Sidebar({ openMobile, onCloseMobile }: SidebarProps) {
                   <span className="grid h-7 w-7 place-items-center rounded-lg border border-[#78D9A2]/15 bg-[#00A859]/15 text-[#8ce5b2]">
                     <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
-                  <span className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#a9d9ba]">Current workspace</span>
+                  <span className="text-[9px] font-bold uppercase tracking-[0.15em] text-white">Current workspace</span>
                 </div>
                 <span className="h-1.5 w-1.5 rounded-full bg-[#55d58e] shadow-[0_0_0_3px_rgba(85,213,142,0.12)]" aria-label="Workspace active" />
               </div>
               <p className="truncate text-[12px] font-semibold tracking-[-0.01em] text-white" title={selectedBusiness.name}>
                 {selectedBusiness.name}
               </p>
-              <p className="mt-1 truncate text-[10px] capitalize text-sidebar-muted">
+              <p className="mt-1 truncate text-[10px] capitalize text-white">
                 {selectedBusiness.accessRole?.replaceAll("_", " ") ?? "No business selected"}
               </p>
-              <div className="mt-3 flex items-center gap-1.5 border-t border-white/[0.08] pt-2.5 text-[9px] font-medium tracking-wide text-sidebar-muted/90">
+              <div className="mt-3 flex items-center gap-1.5 border-t border-white/[0.08] pt-2.5 text-[9px] font-medium tracking-wide text-white">
                 <ShieldCheck className="h-3 w-3 text-[#78D9A2]" aria-hidden="true" />
                 PRIVATE ACCOUNTING SPACE
               </div>
             </div>
           </div>
-          <p className="mt-3 px-1 text-center text-[9px] font-medium tracking-[0.12em] text-sidebar-muted/45">UJUMU <span className="px-1">·</span> FINANCIAL WORKSPACE</p>
+          <p className="mt-3 px-1 text-center text-[9px] font-medium tracking-[0.12em] text-white">UJUMU <span className="px-1">·</span> FINANCIAL WORKSPACE</p>
         </div>
       </aside>
     </>

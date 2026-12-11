@@ -269,14 +269,14 @@ export function createReceivablesService(repository: ReceivablesRepository): Rec
   return {
     async invoicePdf(businessId, invoiceId, userId) {
       const data = await repository.getInvoicePdfData(businessId, invoiceId, userId);
-      if (!data) return null;
+      if (!data || data.invoice.status === "DRAFT") return null;
       return { buffer: renderInvoicePdf(data), filename: `invoice-${sanitizeFilenamePart(data.invoice.invoiceNumber, "invoice")}.pdf` };
     },
     async reminder(businessId, invoiceId, userId) {
       const data = await repository.getInvoicePdfData(businessId, invoiceId, userId);
       if (!data) return null;
       const asOf = localDateInTimeZone(data.business.timezone);
-      const eligible = data.invoice.status !== "VOID" && BigInt(data.invoice.outstandingMinor) > 0n;
+      const eligible = data.invoice.status !== "VOID" && data.invoice.status !== "DRAFT" && BigInt(data.invoice.outstandingMinor) > 0n;
       const reference = data.invoice.paymentReference || data.invoice.invoiceNumber;
       const instructions = paymentInstructions(data.paymentAccounts, reference);
       const phone = normalizeWhatsAppPhone(data.invoice.customerPhone);
@@ -290,7 +290,7 @@ export function createReceivablesService(repository: ReceivablesRepository): Rec
         dueDate: data.invoice.dueDate,
         asOf,
         eligible,
-        ineligibleReason: eligible ? null : data.invoice.status === "VOID" ? "Void invoices cannot be reminded." : "This invoice has no outstanding balance.",
+        ineligibleReason: eligible ? null : data.invoice.status === "VOID" ? "Void invoices cannot be reminded." : data.invoice.status === "DRAFT" ? "Issue this draft before preparing a payment reminder." : "This invoice has no outstanding balance.",
         whatsappPhone: phone,
         whatsappDisabledReason: phone ? null : "The customer has no valid phone number for WhatsApp. You can still copy the message.",
       };

@@ -1,4 +1,27 @@
 # Ujumu Pesa Ledger
+
+## Superseding capability status (2026-12-06)
+
+This status table is the source of truth for the current development tree. Items below remain planned until implementation, tests and release acceptance all exist.
+
+| Capability | Current status |
+|---|---|
+| Reconciliation, receivables, imports, expenses, budgets, cash-flow estimates, reports and monthly-close workflow | Implemented in development; automated tests exist, but not a production release |
+| Public read-only API and webhook foundations | Implemented in development; PostgreSQL-shared rate limits now cover authentication, public API and public document-request routes; source/outbox atomicity is covered for reconciliation completion, exception assignment and document-request creation |
+| Webhook delivery | Leased retry worker and terminal retry-cap handling implemented; the worker still requires a deployed/supervised process and operational monitoring |
+| Client document portal | Secure expiring upload-only links; not a logged-in client inbox |
+| Notifications | Event preference/delivery foundation; WhatsApp dry-run by default; no email sender or production WhatsApp credentials/templates/consent configured |
+| Accounting integrations | OAuth connection and health checks; CSV reference exports; no invoice/customer/expense/payment data synchronisation |
+| eTIMS | Synthetic imports and evidence-review foundation; actual KRA export compatibility and accountant acceptance remain |
+| Bank reconciliation | One-to-one, exact full-amount invoice/expense evidence matching with manual confirmation, audit and period locks is implemented locally; split/partial payments and general ledger reconciliation remain planned |
+| Multi-branch / multi-till | Multiple payment accounts exist; branch entities, staff scope and branch reporting are not implemented |
+| Recurring invoices | Implemented in the development build: monthly, quarterly and annual templates with manual idempotent draft generation and explicit issue action. Not automatically issued or sent. |
+| Exception-specific evidence upload | Separate tenant-scoped upload, private retrieval and void-with-audit workflow implemented locally; production storage/release gates remain |
+| Daraja C2B | Not built; Safaricom production onboarding, permissions and credentials required |
+| OCR / advanced anomaly detection | Not built; deliberately deferred |
+
+Do not describe a partial, synthetic-fixture or OAuth-only integration as a completed live integration. Do not advertise unbuilt items as available in the app or pricing copy.
+
 ## Coming Soon
 
 This page lists planned capabilities that are not yet available in the current release. These are roadmap items, not delivery-date promises. Features may change as we validate priorities with accountants and businesses.
@@ -22,10 +45,7 @@ The above is not yet production-released. Review the Band 5 plan for implementat
 
 ### Invoicing and customer collections
 
-1. **Recurring invoices**
-   Reusable invoice templates and scheduled draft generation, with review before an invoice is issued.
-
-2. **Customer credit limits and dispute tracking**
+1. **Customer credit limits and dispute tracking**
    Optional credit limits and dispute records on top of the delivered ageing view and manual payment promises.
 
 ### KRA and eTIMS reconciliation

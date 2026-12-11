@@ -4,7 +4,7 @@
 
 Ujumu helps accountants and bookkeepers reconcile M-Pesa payments against business invoices, identify discrepancies, and maintain traceable financial records across multiple client businesses.
 
-> **Development status:** B0–B9 implementation is complete; B10 release hardening is in progress. The local beta includes multi-business workspaces, M-Pesa and invoice imports, deterministic reconciliation, allocations/reversals, exception review and CSV/XLSX reports. It is not deployed or approved for external client data.
+> **Development status:** The local development build includes the Band 1–5 accountant workflows and a recurring-invoice draft workflow. Production hardening, real-client acceptance and external provider gates remain. It is not deployed or approved for external client data.
 
 ---
 
@@ -52,6 +52,7 @@ The system prioritises financial accuracy and human review over aggressive autom
 - Payment account management.
 - CSV and XLSX statement imports.
 - CSV and XLSX invoice imports.
+- Recurring invoice templates with monthly, quarterly and annual cadences; manually generated idempotent drafts; explicit human issuance.
 - Column mapping and validation.
 - Duplicate detection.
 - Transaction normalisation.
@@ -384,9 +385,11 @@ Commercial assumptions must be validated rather than treated as established fact
 
 ## 16. Current Status
 
-**Stage:** B0–B9 complete; B10 security and controlled-beta release hardening is in progress.
+**Stage:** Band 1–5 accountant workflows and recurring invoice draft generation are implemented locally; security, operational and pilot-release gates remain.
 
-The accountant workflow is API-backed across workspace/business management, payment accounts, statement and invoice imports, transactions, customers/invoices, deterministic reconciliation, manual allocations, imported-reversal linking, allocation reversals and exception review, dashboard and reports. Original uploads and source-row provenance are preserved. CSV/XLSX exports cover reconciliation summaries, outstanding invoices, unallocated payments and audit activity with server-derived balances, inclusive date filters, masked payer phones, formula-injection protection and a 50,000-row ceiling. See `docs/REPORT_EXPORTS.md` and `docs/ACCOUNTANT_QUICKSTART.md`.
+Recurring invoice drafts are never automatically issued, emailed, allocated or posted. Each occurrence is uniquely bound to its template and date, uses calendar-safe month-end cadence and remains excluded from receivables and reconciliation until an authorised user explicitly issues it.
+
+The accountant workflow is API-backed across workspace/business management, payment accounts, statement and invoice imports, transactions, customers/invoices, recurring invoice templates and reviewed draft generation, deterministic reconciliation, manual allocations, imported-reversal linking, allocation reversals and exception review, dashboard and reports. Original uploads and source-row provenance are preserved. CSV/XLSX exports cover reconciliation summaries, outstanding invoices, unallocated payments and audit activity with server-derived balances, inclusive date filters, masked payer phones, formula-injection protection and a 50,000-row ceiling. See `docs/REPORT_EXPORTS.md` and `docs/ACCOUNTANT_QUICKSTART.md`.
 
 Band 1 (uncommitted working-tree work on `beta-build`) adds: workspace-branded PDF reports (practice name, accent colour and footer — no remote logo fetching); Practice HQ activity and server-side portfolio analytics with CSV export; business-scoped customer aliases and evidence-only reference normalisation; per-business reconciliation settings with per-run snapshots; bulk exception resolution and bulk acceptance of high-confidence exact-reference proposals with durable idempotency and per-record outcomes; and persisted reconciliation schedules with timezone-aware next-run calculation and explicit Run now. Automatic schedule execution is not active — no background worker is registered — and each schedule run is recorded with its outcome. See `docs/REPORT_EXPORTS.md`.
 
@@ -394,7 +397,7 @@ A repeatable local seed command creates two synthetic businesses, separate payme
 
 Database and private-upload backup/restore were rehearsed locally: a custom-format PostgreSQL dump restored into a fresh database, and all three uploaded originals were extracted and compared byte-for-byte. A workspace timestamp serialization bug found while seeding was fixed and covered by a PostgreSQL integration assertion.
 
-The synthetic API financial acceptance journey passes 18 checks across imports, reconciliation, partial/split allocations, overpayment handling, imported reversals and allocation reversals. The browser smoke passes 19 checks and exercises the key dialogs plus an exact-reference proposal allocation. Full browser automation of every partial/split/reversal form submission remains a B10 gate. The local code-level security review, global CSRF guard, dependency remediation and both production/full dependency audits are complete; audits report no known vulnerabilities. Independent security review, production TLS/secrets/monitoring, remote CI on the release branch and pilot data/privacy sign-off are still outstanding. Latest local checks: 236 tests passed with zero skipped; workspace typechecks/builds and database schema check passed; synthetic financial acceptance 18/18; production browser smoke 19/19; both `pnpm audit` and `pnpm audit --prod` report no known vulnerabilities. The branch remains local; no commit, push, merge or deployment has been made. The application is not approved for external client data.
+The synthetic API financial acceptance journey passes 18 checks across imports, reconciliation, partial/split allocations, overpayment handling, imported reversals and allocation reversals. The browser smoke passes 19 checks and exercises the key dialogs plus an exact-reference proposal allocation. Full browser automation of every partial/split/reversal form submission remains a B10 gate. The local code-level security review, global CSRF guard, dependency remediation and both production/full dependency audits are complete; audits report no known vulnerabilities. Independent security review, production TLS/secrets/monitoring, remote CI on the release branch and pilot data/privacy sign-off are still outstanding. Latest post-recurring-invoice local verification: 485 automated tests passed across 122 test files with zero failures/skips; workspace typecheck, production build, migration check, lint and diff checks passed; browser smoke 21/21; API financial acceptance 18/18; desktop and mobile financial browser acceptance 19/19 each. Exact evidence is recorded in docs/QA/MASTER_QA_PLAN.md. These are local synthetic-data checks, not production or real-client approval.
 
 ---
 

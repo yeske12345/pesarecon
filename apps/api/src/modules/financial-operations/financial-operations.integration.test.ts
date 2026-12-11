@@ -46,6 +46,18 @@ describeDb("financial operations PostgreSQL integration", () => {
       const [row] = await db.sql`INSERT INTO import_rows (business_id,import_batch_id,row_number,raw_data,status,normalized_data) VALUES (${business!.id},${batch!.id},2,'{}'::jsonb,'IMPORTED','{}'::jsonb) RETURNING id`;
       const [tx] = await db.sql`INSERT INTO transactions (business_id,payment_account_id,import_row_id,receipt_code,transaction_type,direction,amount_minor,currency,transaction_at,source_fingerprint) VALUES (${business!.id},${account!.id},${row!.id},${'PAY-' + suffix},'PAYMENT','CREDIT',10000,'KES',now(),${suffix}) RETURNING id`;
       const invoice = await createPostgresInvoicesRepository(db).createForBusiness({ businessId:business!.id,userId:users[0]!,invoiceNumber:"INV-"+suffix,amountDueMinor:"8000",issueDate:"2026-11-01" });
+      const [draftInvoice] = await db.sql`
+        INSERT INTO invoices (
+          business_id,invoice_number,amount_due_minor,currency,issue_date,description,status
+        ) VALUES (
+          ${business!.id},${"DRAFT-"+suffix},4500,'KES','2026-11-01',
+          'Recurring invoice draft','DRAFT'
+        ) RETURNING id
+      `;
+      await expect(repo.createManualAllocation({
+        businessId:business!.id,userId:users[0]!,transactionId:tx!.id,
+        invoiceId:draftInvoice!.id,amountMinor:"1000",idempotencyKey:"draft-alloc-"+suffix,
+      })).rejects.toBeInstanceOf(ConflictError);
       const input = { businessId:business!.id,userId:users[0]!,transactionId:tx!.id,invoiceId:invoice!.id,amountMinor:"6000",idempotencyKey:"alloc-"+suffix };
       const invoiceB = await createPostgresInvoicesRepository(db).createForBusiness({ businessId:business!.id,userId:users[0]!,invoiceNumber:"INV-B-"+suffix,amountDueMinor:"2000",issueDate:"2026-11-01" });
       const [unpaidCaseForManual] = await db.sql`INSERT INTO exceptions (business_id,invoice_id,exception_type,status,priority,description) VALUES (${business!.id},${invoiceB!.id},'UNPAID_INVOICE','OPEN','LOW','Invoice has not received a confirmed allocation.') RETURNING id`;

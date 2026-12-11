@@ -54,8 +54,11 @@ export type TransactionType = (typeof TRANSACTION_TYPES)[number];
 export const TRANSACTION_DIRECTIONS = ["CREDIT", "DEBIT"] as const;
 export type TransactionDirection = (typeof TRANSACTION_DIRECTIONS)[number];
 
-export const INVOICE_STATUSES = ["OPEN", "PARTIALLY_PAID", "PAID", "VOID"] as const;
+export const INVOICE_STATUSES = ["DRAFT", "OPEN", "PARTIALLY_PAID", "PAID", "VOID"] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+
+export const RECURRING_INVOICE_CADENCES = ["MONTHLY", "QUARTERLY", "ANNUAL"] as const;
+export type RecurringInvoiceCadence = (typeof RECURRING_INVOICE_CADENCES)[number];
 
 /** Manual customer payment promises. A promise is a note to the collector, never a payment. */
 /** Band 4 client evidence collection. */

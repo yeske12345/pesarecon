@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  confirmAccountantImport, getAccountantImport, getAccountantReconciliation, getMonthEndCloses,
+  confirmAccountantImport, getAccountantImport, getAccountantReconciliation, getMonthEndCloses, getBankReconciliation, confirmBankMatch, unlinkBankMatch,
   listAccountantImports, recordAccountantEvidenceReview, updateMonthEndClose, uploadAccountantFile,
   type AccountantImportSource, type CloseStatus, type EvidenceReviewInput,
 } from "../api/accountant-operations.api";
@@ -51,6 +51,38 @@ export function useReviewAccountantEvidence() {
     mutationFn:(input:EvidenceReviewInput)=>recordAccountantEvidenceReview(input),
     onSuccess:async(_result,input)=>Promise.all([
       client.invalidateQueries({queryKey:["accountant-reconciliation",input.businessId,input.period]}),
+      client.invalidateQueries({queryKey:["month-end-closes"]}),
+    ]),
+  });
+}
+
+
+export function useBankReconciliation(businessId:string,period:string) {
+  return useQuery({
+    queryKey:["bank-reconciliation",businessId,period],
+    queryFn:()=>getBankReconciliation(businessId,period),
+    enabled:Boolean(businessId&&period),
+    retry:false,
+  });
+}
+
+export function useConfirmBankMatch() {
+  const client=useQueryClient();
+  return useMutation({
+    mutationFn:confirmBankMatch,
+    onSuccess:async(_result,input)=>Promise.all([
+      client.invalidateQueries({queryKey:["bank-reconciliation",input.businessId,input.period]}),
+      client.invalidateQueries({queryKey:["month-end-closes"]}),
+    ]),
+  });
+}
+
+export function useUnlinkBankMatch() {
+  const client=useQueryClient();
+  return useMutation({
+    mutationFn:unlinkBankMatch,
+    onSuccess:async(_result,input)=>Promise.all([
+      client.invalidateQueries({queryKey:["bank-reconciliation",input.businessId,input.period]}),
       client.invalidateQueries({queryKey:["month-end-closes"]}),
     ]),
   });

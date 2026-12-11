@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, ApiClientError } from "@/lib/api-client";
 
 export interface ClientActivitySummary {
@@ -10,7 +10,7 @@ export interface ClientActivityEvent {
   entityId: string | null; actorUserId: string | null; actorName: string; createdAt: string; requestId: string | null;
 }
 export interface ClientActivityActorOption { userId: string; name: string; }
-export interface ClientActivityResult { clients: ClientActivitySummary[]; events: ClientActivityEvent[]; actors: ClientActivityActorOption[]; }
+export interface ClientActivityResult { clients: ClientActivitySummary[]; events: ClientActivityEvent[]; actors: ClientActivityActorOption[]; nextCursor: string | null; hasMore: boolean; }
 export interface PracticeAnalyticsRow {
   businessId: string; businessName: string; currency: string;
   paymentVolumeMinor: string; allocatedMinor: string; unallocatedMinor: string;
@@ -23,18 +23,24 @@ export interface PracticeAnalyticsResult {
   totals: { paymentVolumeMinor: string; allocatedMinor: string; unallocatedMinor: string; outstandingInvoicesMinor: string; openExceptions: number; reconciliationRuns: number };
   exceptionBreakdown: Array<{ type: string; count: number }>;
 }
-export interface PracticeActivityFilters { from?: string; to?: string; businessId?: string; actorUserId?: string; action?: string; limit: number; }
+export interface PracticeActivityFilters { from?: string; to?: string; businessId?: string; actorUserId?: string; action?: string; limit?: number; }
 
 export function usePracticeActivity(workspaceId: string, filters: PracticeActivityFilters) {
-  const query = new URLSearchParams({ limit: String(filters.limit) });
-  if (filters.from) query.set("from", filters.from);
-  if (filters.to) query.set("to", filters.to);
-  if (filters.businessId) query.set("businessId", filters.businessId);
-  if (filters.actorUserId) query.set("actorUserId", filters.actorUserId);
-  if (filters.action) query.set("action", filters.action);
-  return useQuery({
-    queryKey: ["practice-activity", workspaceId, filters],
-    queryFn: () => apiRequest<ClientActivityResult>(`/workspaces/${workspaceId}/activity?${query.toString()}`),
+  const pageSize = filters.limit ?? 10;
+  return useInfiniteQuery({
+    queryKey: ["practice-activity", workspaceId, filters, pageSize],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const query = new URLSearchParams({ limit: String(pageSize) });
+      if (filters.from) query.set("from", filters.from);
+      if (filters.to) query.set("to", filters.to);
+      if (filters.businessId) query.set("businessId", filters.businessId);
+      if (filters.actorUserId) query.set("actorUserId", filters.actorUserId);
+      if (filters.action) query.set("action", filters.action);
+      if (pageParam) query.set("cursor", pageParam);
+      return apiRequest<ClientActivityResult>(`/workspaces/${workspaceId}/activity?${query.toString()}`);
+    },
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     enabled: Boolean(workspaceId),
     retry: false,
   });

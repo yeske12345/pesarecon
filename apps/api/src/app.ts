@@ -11,11 +11,14 @@ import type { ImportsService } from "./modules/imports/imports.service.js";
 import type { CustomersService } from "./modules/invoices/customers.service.js";
 import type { CustomerImportsService } from "./modules/invoices/customer-imports.service.js";
 import type { InvoicesService } from "./modules/invoices/invoices.service.js";
+import type { RecurringInvoicesRepository } from "./modules/invoices/recurring-invoices.repository.js";
 import type { InvoiceImportsService } from "./modules/invoices/invoice-imports.service.js";
 import type { ReceivablesService } from "./modules/receivables/receivables.service.js";
 import type { ReconciliationService } from "./modules/reconciliation/reconciliation.service.js";
 import type { FinancialOperationsService } from "./modules/financial-operations/financial-operations.service.js";
 import type { ExceptionsService } from "./modules/exceptions/exceptions.service.js";
+import type { ExceptionEvidenceService } from "./modules/exceptions/exception-evidence.service.js";
+import type { PostgresRateLimiter } from "./lib/rate-limit.js";
 import type { LedgerService } from "./modules/ledger/ledger.service.js";
 import type { ReportsService } from "./modules/reports/reports.service.js";
 import type { ReportBrandingService } from "./modules/reports/reports.branding.js";
@@ -26,6 +29,7 @@ import type { BulkExceptionsRepository } from "./modules/exceptions/exceptions.b
 import type { AccountantOperationsService } from "./modules/accountant-operations/accountant-operations.service.js";
 import type { ExpensesService } from "./modules/expenses/expenses.service.js";
 import type { DocumentRequestsService } from "./modules/document-requests/document-requests.service.js";
+import type { DocumentRequestsRateLimiters } from "./modules/document-requests/document-requests.routes.js";
 import type { ExportProfilesService } from "./modules/export-profiles/export-profiles.service.js";
 import type { NotificationsService } from "./modules/notifications/notifications.service.js";
 import type { CloseWorkflowRepository } from "./modules/close-workflow/close-workflow.repository.js";
@@ -57,6 +61,8 @@ export interface BuildAppOptions {
   reconciliationService?: ReconciliationService;
   financialOperationsService?: FinancialOperationsService;
   exceptionsService?: ExceptionsService;
+  exceptionEvidenceService?: ExceptionEvidenceService;
+  exceptionEvidenceUploadLimiter?: Pick<PostgresRateLimiter, "check">;
   ledgerService?: LedgerService;
   reportsService?: ReportsService;
   brandingService?: ReportBrandingService;
@@ -67,6 +73,8 @@ export interface BuildAppOptions {
   accountantOperationsService?: AccountantOperationsService;
   expensesService?: ExpensesService;
   documentRequestsService?: DocumentRequestsService;
+  documentRequestsRateLimiters?: DocumentRequestsRateLimiters;
+  recurringInvoicesRepository?: RecurringInvoicesRepository;
   exportProfilesService?: ExportProfilesService;
   notificationsService?: NotificationsService;
   closeWorkflowRepository?: CloseWorkflowRepository;
@@ -110,6 +118,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     reconciliationService: options.reconciliationService,
     financialOperationsService: options.financialOperationsService,
     exceptionsService: options.exceptionsService,
+    exceptionEvidenceService: options.exceptionEvidenceService,
+    exceptionEvidenceUploadLimiter: options.exceptionEvidenceUploadLimiter,
     ledgerService: options.ledgerService,
     reportsService: options.reportsService,
     brandingService: options.brandingService,
@@ -120,6 +130,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     accountantOperationsService: options.accountantOperationsService,
     expensesService: options.expensesService,
     documentRequestsService: options.documentRequestsService,
+    documentRequestsRateLimiters: options.documentRequestsRateLimiters,
+    recurringInvoicesRepository: options.recurringInvoicesRepository,
     exportProfilesService: options.exportProfilesService,
     notificationsService: options.notificationsService,
     closeWorkflowRepository: options.closeWorkflowRepository,

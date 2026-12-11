@@ -6,6 +6,7 @@ export interface PracticeActivityFilters extends PracticeDateFilters {
   actorUserId?: string;
   action?: string;
   limit: number;
+  cursor?: string;
 }
 export interface ClientActivitySummary {
   businessId: string; businessName: string; lastActivityAt: string | null;
@@ -16,7 +17,7 @@ export interface ClientActivityEvent {
   entityId: string | null; actorUserId: string | null; actorName: string; createdAt: string; requestId: string | null;
 }
 export interface ClientActivityActorOption { userId: string; name: string; }
-export interface ClientActivityResult { clients: ClientActivitySummary[]; events: ClientActivityEvent[]; actors: ClientActivityActorOption[]; }
+export interface ClientActivityResult { clients: ClientActivitySummary[]; events: ClientActivityEvent[]; actors: ClientActivityActorOption[]; nextCursor: string | null; hasMore: boolean; }
 export interface PracticeAnalyticsRow {
   businessId: string; businessName: string; currency: string;
   paymentVolumeMinor: string; allocatedMinor: string; unallocatedMinor: string;
@@ -44,7 +45,8 @@ export function createPracticeReportsService(repository: PracticeReportsReposito
 
 interface ActivityRow {
   id: string; businessId: string; businessName: string; action: string; entityType: string;
-  entityId: string | null; actorUserId: string | null; actorName: string; createdAt: Date | string; requestId: string | null;
+  entityId: string | null; actorUserId: string | null; actorName: string; createdAt: Date | string;
+  cursorCreatedAt: string; requestId: string | null;
 }
 interface ClientRow {
   businessId: string; businessName: string; lastActivityAt: Date | string | null;
@@ -92,7 +94,9 @@ export function createPostgresPracticeReportsRepository(database: DatabaseClient
         )
         SELECT ae.id, ae.business_id AS "businessId", ac.name AS "businessName", ae.action,
           ae.entity_type AS "entityType", ae.entity_id AS "entityId", ae.actor_user_id AS "actorUserId", COALESCE(u.full_name, 'System') AS "actorName",
-          ae.created_at AS "createdAt", ae.request_id AS "requestId"
+          ae.created_at AS "createdAt",
+          to_char(ae.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorCreatedAt",
+          ae.request_id AS "requestId"
         FROM audit_events ae
         INNER JOIN accessible ac ON ac.id = ae.business_id
         LEFT JOIN users u ON u.id = ae.actor_user_id
@@ -101,8 +105,12 @@ export function createPostgresPracticeReportsRepository(database: DatabaseClient
           AND (${filters.action ?? null}::text IS NULL OR ae.action = ${filters.action ?? null}::text)
           AND (${filters.from ?? null}::date IS NULL OR ae.created_at >= (${filters.from ?? null}::date::timestamp AT TIME ZONE ac.timezone))
           AND (${filters.to ?? null}::date IS NULL OR ae.created_at < ((${filters.to ?? null}::date + 1)::timestamp AT TIME ZONE ac.timezone))
+          AND (${filters.cursor ?? null}::text IS NULL OR (ae.created_at, ae.id) < (
+            split_part(${filters.cursor ?? null}::text, '|', 1)::timestamptz,
+            split_part(${filters.cursor ?? null}::text, '|', 2)::uuid
+          ))
         ORDER BY ae.created_at DESC, ae.id DESC
-        LIMIT ${filters.limit}
+        LIMIT ${filters.limit + 1}
       `;
       const clientRows = await sql<ClientRow[]>`
         WITH accessible AS (
@@ -137,18 +145,23 @@ export function createPostgresPracticeReportsRepository(database: DatabaseClient
         ORDER BY name, ae.actor_user_id
         LIMIT 200
       `;
+      const hasMore = eventRows.length > filters.limit;
+      const pageRows = hasMore ? eventRows.slice(0, filters.limit) : eventRows;
+      const lastEvent = pageRows.at(-1);
       return {
         clients: clientRows.map((row) => ({
           businessId: row.businessId, businessName: row.businessName,
           lastActivityAt: iso(row.lastActivityAt), openExceptions: row.openExceptions,
           lastReconciliationAt: iso(row.lastReconciliationAt), lastImportAt: iso(row.lastImportAt),
         })),
-        events: eventRows.map((row) => ({
+        events: pageRows.map((row) => ({
           id: row.id, businessId: row.businessId, businessName: row.businessName, action: row.action,
           entityType: row.entityType, entityId: row.entityId, actorUserId: row.actorUserId, actorName: row.actorName,
           createdAt: iso(row.createdAt)!, requestId: row.requestId,
         })),
         actors: actorRows,
+        hasMore,
+        nextCursor: hasMore && lastEvent ? `${lastEvent.cursorCreatedAt}|${lastEvent.id}` : null,
       };
     },
 
@@ -202,7 +215,7 @@ export function createPostgresPracticeReportsRepository(database: DatabaseClient
             ) r ON true
             WHERE a.business_id = i.business_id AND a.invoice_id = i.id
           ) balance ON true
-          WHERE i.business_id IN (SELECT id FROM accessible) AND i.status <> 'VOID'
+          WHERE i.business_id IN (SELECT id FROM accessible) AND i.status NOT IN ('VOID','DRAFT')
             AND (${filters.from ?? null}::date IS NULL OR i.issue_date >= ${filters.from ?? null}::date)
             AND (${filters.to ?? null}::date IS NULL OR i.issue_date <= ${filters.to ?? null}::date)
           GROUP BY i.business_id

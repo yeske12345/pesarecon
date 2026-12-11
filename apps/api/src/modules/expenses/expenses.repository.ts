@@ -979,7 +979,7 @@ export function createPostgresExpensesRepository(
           ) reversed ON TRUE
           WHERE a.business_id = i.business_id AND a.invoice_id = i.id
         ) balance ON TRUE
-        WHERE i.business_id = ${businessId} AND i.status <> 'VOID'
+        WHERE i.business_id = ${businessId} AND i.status NOT IN ('VOID','DRAFT')
           AND i.amount_due_minor > COALESCE(balance.paid_minor, 0)
         ORDER BY i.due_date NULLS LAST, i.issue_date, i.invoice_number, i.id
       `;

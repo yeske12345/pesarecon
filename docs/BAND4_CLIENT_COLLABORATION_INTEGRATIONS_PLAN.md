@@ -23,14 +23,14 @@ Implemented:
 - Business-scoped document requests with optional customer, period, due date, category, description, allowed file types, per-file size limit, total upload count, expiry and lifecycle.
 - 32-byte cryptographically random URL-safe tokens. Only SHA-256 token hashes are stored; raw tokens are returned once when creating or rotating a link.
 - Public GET and POST routes reveal/accept information for that specific request only. They do not expose invoices, balances, reconciliation data, other requests, customer lists or other business records.
-- Per-IP in-memory request throttles; generic invalid/expired-token response; public responses use no-store, no-referrer and nosniff headers.
+- PostgreSQL-backed per-IP fixed-window throttles shared across API instances; generic invalid/expired-token response; public responses use no-store, no-referrer and nosniff headers.
 - File extension, declared MIME, magic-byte, filename, global size and request-specific size validation. Files are stored with a random opaque storage name in a private directory (0700 directory, 0600 file). Database writes use request-scoped rows and transactional upload-count checks; orphaned files are removed if the metadata insert fails.
 - File hash and storage keys are not part of public or ordinary API file DTOs. Staff retrieval is authenticated and business/request scoped.
 - Uploads are evidence only. They do not import statements, reconcile, allocate payments or post financial records.
 - UI routes: authenticated /documents workspace and standalone /portal/:token outside the authenticated shell.
 
 Known limitations:
-- The public upload limit is in-memory per API process, not a distributed rate limiter. Production deployment must use a shared rate-limit store or edge protection.
+- The public upload limit now uses a PostgreSQL-backed shared limiter. The auth login/registration limiter remains in-process and still constrains multi-instance deployment unless moved to shared storage.
 - Private storage uses the configured local upload directory. Production needs a durable private volume or private object-store adapter, backup policy and retention/cleanup process.
 - The current public portal is an upload-only request page, not a full logged-in client workspace or a general period dashboard.
 - The portal currently displays the request's business/customer display names and request metadata, not other client financial data.
@@ -92,7 +92,7 @@ Required WhatsApp environment variables:
 - Key management requires workspace OWNER/ADMIN or business BUSINESS_ADMIN/ACCOUNTANT membership for each permitted business.
 - A separate `/public/v1` plugin authenticates Bearer API keys only. It is mounted outside cookie/session-authenticated routes and does not provide access to the management/session API.
 - Read-only resources: business, customers, invoices, transactions and expenses. DTOs are selected server-side and paginated with a maximum page size of 100.
-- The per-key rate limiter is in-process. A multi-instance production deployment needs a shared limiter or edge-proxy equivalent.
+- The per-key public API limiter now uses atomic PostgreSQL-backed buckets shared across API instances, with bounded counter growth and bounded expiry cleanup.
 - Scopes include `businesses:read`, `customers:read`, `invoices:read`, `transactions:read`, `expenses:read` and `reports:read`. A reports endpoint is not yet exposed.
 
 ### Webhooks
@@ -104,11 +104,11 @@ Required WhatsApp environment variables:
 - Dedicated command: `pnpm --filter @ujumu/api webhooks:worker`. It is not started by the API server. The worker leases rows with `FOR UPDATE SKIP LOCKED`, reclaims expired leases, signs the exact JSON body with HMAC-SHA256 and applies bounded exponential retries.
 - Delivery headers include `X-Ujumu-Event`, `X-Ujumu-Delivery`, `X-Ujumu-Event-Id`, `X-Ujumu-Timestamp` and `X-Ujumu-Signature` (`sha256=` prefix). Consumers should verify the signature over `<timestamp>.<raw request body>` and use delivery/event IDs for idempotency.
 - Delivery is at-least-once: a crash after the remote endpoint accepts a request but before Ujumu records success can produce a retry. Consumer idempotency is required.
-- Events currently wired: `reconciliation.completed`, aggregate `exception.created` for unmatched reconciliation results, `exception.assigned`, and `document_request.created`. `document_request.overdue` is not emitted yet.
+- Events currently wired: `reconciliation.completed`, aggregate `exception.created` for unmatched reconciliation results, `exception.assigned`, `document_request.created`, and `document_request.overdue` from the independent overdue-document worker.
 
 Reliability/security boundaries:
-- Source business write and webhook outbox commit are separate operations in the current route/service architecture. Routes await the outbox publish, but a process crash in the small interval after the source write commits and before outbox insertion can lose that event. This is not represented as a transactionally coupled outbox.
-- Public API rate limits are per process, not shared between replicas.
+- Source mutation and outbox insertion now share the same SQL transaction for reconciliation completion (including aggregate unmatched-exception event), exception assignment and document-request creation. Integration tests force a post-outbox failure and prove the source row and event roll back together. Other business mutation paths must not be assumed to be transactionally coupled unless they are wired similarly.
+- Authentication login/registration, public API and public document-request portal limits are PostgreSQL-shared; no process-local limiter is used by the normal database-backed API runtime.
 - Local HTTP webhook destinations are disabled by default and can be enabled only for local development with `WEBHOOK_ALLOW_LOCALHOST=true`; production requires HTTPS.
 - Set a dedicated 32-byte hex `DATA_ENCRYPTION_KEY` and keep it stable/backup-protected. Rotating it requires a reviewed re-encryption migration/process; do not simply replace the key while encrypted endpoint secrets exist.
 - This phase has API routes and automated tests, but no API key or webhook management screens in the web UI yet.
@@ -166,12 +166,16 @@ Environment variables:
 - 0025_bent_millenium_guard.sql: composite API-key/OAuth tenant constraints; generated, inspected and applied to local pesarecon_dev.
 - 0026_swift_kinsey_walden.sql: provider metadata and overdue-notification marker; applied to local pesarecon_dev.
 - 0027_sleepy_black_widow.sql: overdue notification lease and bounded retry counter; applied to local pesarecon_dev.
+- 0032_classy_ser_duncan.sql: PostgreSQL-backed shared fixed-window rate-limit buckets for authentication, public API and public document-request endpoints; applied and exercised by local PostgreSQL integration tests.
+- 0033_redundant_james_howlett.sql: recurring invoice templates and invoice occurrence idempotency; applied to the local development database. Draft generation and issue are audited and covered by PostgreSQL integration tests.
 - Existing migrations 0001–0024 were not edited; migration 0025 is the new composite-FK hardening migration.
-- Drizzle schema check passed after migrations 0025–0027. The latest numbered migration applied locally is 0027; the development migration ledger was verified after each apply.
+- Drizzle schema check passed after migrations 0025–0027. The Band 4 migration sequence 0024–0027 was applied locally at that stage. Later period-guard and shared rate-limit migrations have since extended the schema; the current latest migration is 0032_classy_ser_duncan.sql.
 - Rollback has not been executed. For applied migrations, use a reviewed forward migration to remove or alter new tables/constraints. Do not edit an applied migration or delete customer evidence as a rollback shortcut.
 
 ## Worker commands and production requirements
 
-The local worker commands are `pnpm --filter @ujumu/api webhooks:worker` and `pnpm --filter @ujumu/api documents:overdue-worker`. Both require `DATABASE_URL` and `DATA_ENCRYPTION_KEY`; neither production worker process was started.
+Document-request uploads and exception evidence now use apps/api/src/lib/private-file-storage.ts, tested for permissions, traversal, symlinks and collision-safe writes. Production durable storage, lifecycle retention and backups are still operator/platform work.
 
-Before production release, add a shared API rate limiter, durable private file storage and retention/backup controls, a transactionally coupled source-event outbox, provider sandbox certification, explicit customer/account/tax mapping and financial sync previews/conflict resolution, observability, load tests and an independent security review. Settings includes API-key, webhook and OAuth connection controls; financial sync screens remain out of scope until the safe mapping model is built.
+The local worker commands are `pnpm --filter @ujumu/api webhooks:worker`, `pnpm --filter @ujumu/api documents:overdue-worker` and `pnpm --filter @ujumu/api reconciliation:schedules:worker`. The reconciliation worker polls and claims due schedules using the PostgreSQL lease/lock repository, recovers stale runs and executes each scheduled occurrence once. It is not configured as a deployed production service yet. Both require `DATABASE_URL` and `DATA_ENCRYPTION_KEY`; neither production worker process was started.
+
+Before production release, complete durable private file storage and retention/backup controls; review remaining event-producing mutations for transactionally coupled outbox coverage; deploy and supervise workers; complete provider sandbox certification, explicit customer/account/tax mapping and financial sync previews/conflict resolution, observability, load tests and an independent security review. Settings includes API-key, webhook and OAuth connection controls; financial sync screens remain out of scope until the safe mapping model is built.

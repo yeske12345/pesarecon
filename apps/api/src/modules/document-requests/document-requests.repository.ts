@@ -1,4 +1,5 @@
 import type { DatabaseClient, SqlExecutor } from "@ujumu/database";
+import type { WebhookPublisher } from "../api-access/webhook-delivery.js";
 import type {
   AddDocumentFileInput,
   CreateDocumentRequestInput,
@@ -124,7 +125,8 @@ function isForeignKeyViolation(error: unknown): boolean {
 }
 
 export function createPostgresDocumentRequestsRepository(
-  database: DatabaseClient
+  database: DatabaseClient,
+  webhookPublisher?: WebhookPublisher
 ): DocumentRequestsRepository {
   const { sql } = database;
 
@@ -206,6 +208,12 @@ export function createPostgresDocumentRequestsRepository(
             VALUES (${input.businessId}, ${input.userId}, 'DOCUMENT_REQUEST_CREATED', 'DOCUMENT_REQUEST', ${inserted.id},
               ${JSON.stringify({ title: input.title, documentCategory: input.documentCategory, period: input.period ?? null, customerId: input.customerId ?? null, dueDate: input.dueDate ?? null, expiresAt: input.expiresAt.toISOString() })}::jsonb)
           `;
+          await webhookPublisher?.publish({
+            businessId: input.businessId,
+            eventType: "document_request.created",
+            dedupeKey: ["document_request.created", inserted.id].join(":"),
+            payload: { documentRequestId: inserted.id, documentCategory: input.documentCategory },
+          }, tx);
           return loadRequest(tx, input.businessId, inserted.id);
         });
       } catch (error) {

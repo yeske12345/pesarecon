@@ -79,16 +79,16 @@ export function DashboardPage() {
             <div className="pointer-events-none absolute bottom-0 left-0 top-0 w-[3px] bg-gradient-to-b from-[#00A859] via-[#00A859]/60 to-transparent" aria-hidden="true" />
             <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="max-w-xl space-y-2">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#65D69A]">Workspace overview</p>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white">Workspace overview</p>
                 <h2 className="text-xl font-semibold tracking-[-0.025em] sm:text-[23px]">A clear view of the work ahead.</h2>
-                <p className="text-sm leading-relaxed text-slate-300">Keep payments, outstanding invoices and items needing attention in one considered view.</p>
+                <p className="text-sm leading-relaxed text-white">Keep payments, outstanding invoices and items needing attention in one considered view.</p>
               </div>
               <div className="flex min-w-0 items-center gap-3 rounded-lg border border-white/10 bg-white/[0.06] px-4 py-3 sm:min-w-[220px]">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#00A859]/20 text-[#79E0A8]">
                   <Building2 className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">Active client</p>
+                  <p className="text-[10px] font-medium uppercase tracking-wider text-white">Active client</p>
                   <p className="truncate text-sm font-semibold text-white">{selectedBusiness.name}</p>
                 </div>
               </div>

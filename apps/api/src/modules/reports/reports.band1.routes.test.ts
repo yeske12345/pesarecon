@@ -19,7 +19,7 @@ async function setup() {
     }),
   };
   const practiceService: PracticeReportsService = {
-    activity: vi.fn(async () => ({ clients: [], events: [], actors: [{ userId: "owner", name: "Owner" }] })),
+    activity: vi.fn(async () => ({ clients: [], events: [], actors: [{ userId: "owner", name: "Owner" }], nextCursor: null, hasMore: false })),
     analytics: vi.fn(async () => ({
       workspaceId, workspaceName: "North Star", from: null, to: null,
       businesses: [{ businessId: "b1", businessName: "Client Ltd", currency: "KES", paymentVolumeMinor: "10000", allocatedMinor: "5000", unallocatedMinor: "5000", outstandingInvoicesMinor: "3000", openExceptions: 1, reconciliationRuns: 2, lastReconciliationAt: null }],
@@ -72,6 +72,12 @@ describe("Band 1 report studio and practice routes", () => {
       expect(activity.statusCode).toBe(200);
       expect(activity.json().data.actors).toEqual([{ userId: "owner", name: "Owner" }]);
       expect(practiceService.activity).toHaveBeenCalledWith(workspaceId, "owner", { limit: 25, actorUserId: "11111111-1111-4111-8111-111111111111" });
+      const cursor = "2026-11-28T10:00:00.123456Z|11111111-1111-4111-8111-111111111111";
+      const nextPage = await app.inject({ method: "GET", url: `/api/v1/workspaces/${workspaceId}/activity?limit=25&cursor=${encodeURIComponent(cursor)}`, headers: { cookie: `${SESSION_COOKIE_NAME}=owner` } });
+      expect(nextPage.statusCode).toBe(200);
+      expect(practiceService.activity).toHaveBeenLastCalledWith(workspaceId, "owner", { limit: 25, cursor });
+      const badCursor = await app.inject({ method: "GET", url: `/api/v1/workspaces/${workspaceId}/activity?cursor=not-a-cursor`, headers: { cookie: `${SESSION_COOKIE_NAME}=owner` } });
+      expect(badCursor.statusCode).toBe(400);
       const badActor = await app.inject({ method: "GET", url: `/api/v1/workspaces/${workspaceId}/activity?actorUserId=not-a-uuid`, headers: { cookie: `${SESSION_COOKIE_NAME}=owner` } });
       expect(badActor.statusCode).toBe(400);
       const analytics = await app.inject({ method: "GET", url: `/api/v1/workspaces/${workspaceId}/analytics`, headers: { cookie: `${SESSION_COOKIE_NAME}=owner` } });

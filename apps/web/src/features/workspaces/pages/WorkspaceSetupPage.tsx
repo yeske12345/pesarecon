@@ -45,15 +45,15 @@ export function WorkspaceSetupPage() {
   }, [workspaces.data, navigate]);
 
   if (workspaces.isPending) {
-    return <main className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">Loading your workspace...</main>;
+    return <main className="ujumu-onboarding flex min-h-screen items-center justify-center text-sm text-muted-foreground">Loading your workspace...</main>;
   }
   if (workspaces.isError) {
-    return <main className="flex min-h-screen items-center justify-center px-4"><p role="alert" className="text-sm text-destructive">{workspaces.error.message}</p></main>;
+    return <main className="ujumu-onboarding flex min-h-screen items-center justify-center px-4"><p role="alert" className="text-sm text-destructive">{workspaces.error.message}</p></main>;
   }
   if (workspaces.data?.workspaces.length) return null;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
+    <main className="ujumu-onboarding flex min-h-screen items-center justify-center bg-background px-4 py-10">
       <Card className="w-full max-w-lg">
         <CardHeader>
           <CardTitle className="text-lg">Set up your workspace</CardTitle>

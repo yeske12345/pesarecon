@@ -26,6 +26,7 @@ const invoiceStatusConfig: Record<
   InvoiceStatus,
   { label: string; variant: BadgeProps["variant"] }
 > = {
+  DRAFT: { label: "Draft", variant: "neutral" },
   PAID: { label: "Paid", variant: "success" },
   PARTIALLY_PAID: { label: "Partial", variant: "warning" },
   OPEN: { label: "Unpaid", variant: "danger" },

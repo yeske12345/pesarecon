@@ -53,7 +53,7 @@ export function RegisterPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
+    <main className="ujumu-auth flex min-h-screen items-center justify-center bg-background px-4 py-10">
       <div className="w-full max-w-md space-y-5">
         <div className="space-y-1 text-center">
           <img src="/ujumu-logo.svg" alt="Ujumu" className="mx-auto h-36 w-auto" />

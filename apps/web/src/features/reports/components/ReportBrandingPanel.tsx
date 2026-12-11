@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Palette } from "lucide-react";
+import { UjumuPanel, UjumuPanelHeader, UjumuPill } from "@/components/design/ujumu";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useBusinessContext } from "@/hooks/use-business-context";
 import { useReportBranding, useUpdateReportBranding } from "../hooks/use-report-branding";
@@ -49,18 +49,15 @@ export function ReportBrandingPanel() {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <Palette className="h-5 w-5 text-[#008F4C]" />
-          <CardTitle>Report Studio — practice identity</CardTitle>
-        </div>
-        <CardDescription>
-          Applied to the header and footer of every PDF report in this practice. Branding belongs to the practice, never to a single client, and does not fetch remote images: logos are not supported in this release, so identity is text and colour only.
-          {query.data?.branding?.isDefault ? " Showing the practice name with the default accent until you save your own." : null}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-6 lg:grid-cols-2">
+    <UjumuPanel>
+      <UjumuPanelHeader
+        icon={<Palette />}
+        eyebrow="Report Studio"
+        title="Practice identity"
+        description={<>Applied to the header and footer of every PDF report in this practice. Branding belongs to the practice, never to a single client, and does not fetch remote images: logos are not supported in this release, so identity is text and colour only.{query.data?.branding?.isDefault ? " Showing the practice name with the default accent until you save your own." : null}</>}
+        action={<UjumuPill tone={query.data?.branding?.isDefault ? "neutral" : "success"}>{query.data?.branding?.isDefault ? "Default accent" : "Custom identity"}</UjumuPill>}
+      />
+      <div className="grid gap-6 p-5 pt-4 lg:grid-cols-2">
         <div className="space-y-4">
           <label className="grid gap-1.5 text-xs font-medium">Practice name on reports
             <Input value={practiceName} maxLength={120} disabled={!canManage || query.isPending} onChange={(e) => { setPracticeName(e.target.value); setSaved(false); }} placeholder={selectedWorkspace?.name ?? "Practice name"} />
@@ -98,7 +95,7 @@ export function ReportBrandingPanel() {
             <div className="border-t border-slate-200 bg-slate-50 px-4 py-2 text-[9px] uppercase tracking-wide text-slate-500">{footerNote.trim() || "Confidential | Contains business financial information"}</div>
           </div>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </UjumuPanel>
   );
 }

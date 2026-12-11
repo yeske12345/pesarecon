@@ -5,6 +5,10 @@
 **Status:** Planning baseline for Band 1 implementation
 **Product boundary:** Accountant-first financial operations and month-end workspace for Kenyan accounting practices.
 
+## Current implementation status (2026-12-06)
+
+This document began as the 35-feature planning architecture. The current development tree has subsequently delivered recurring invoice templates with explicit manual DRAFT generation, separate exception-evidence uploads, a common private local-file storage adapter, and an initial one-to-one bank evidence-matching workflow. The latter is intentionally narrower than full bank reconciliation: it links exact full amounts from bank credits to invoices or bank debits to expenses, with manual confirmation, audit and period-lock protection. Branch entities/branch-scoped financial access, a logged-in client workspace and full general-purpose bank reconciliation remain incomplete. See docs/QA/MASTER_QA_PLAN.md for current tested status and exact limitations.
+
 ## 1. Product architecture decision
 
 Ujumu must distinguish two scopes throughout the application:
@@ -102,7 +106,7 @@ This inventory normalises the current Coming Soon register, Product Roadmap and 
 | 12 | Branded PDF invoices | Receivables | Invoice detail, preview and download |
 | 13 | Customer account statements | Receivables | Customer profile and statement export |
 | 14 | WhatsApp-ready payment reminders | Receivables | Invoice/customer action, copy/share message |
-| 15 | Recurring invoices | Receivables | Invoice templates and scheduled draft queue |
+| 15 | Recurring invoices | Receivables | Monthly/quarterly/annual templates and manual idempotent draft generation; no automatic issuance |
 | 16 | Payment ageing and credit control | Receivables | Ageing view, customer risk and payment promises |
 | 17 | Expense register and receipt attachments | Expenses | Expense list, detail and private evidence |
 | 18 | Recurring expense templates | Expenses | Templates producing reviewable drafts |
@@ -214,7 +218,7 @@ The prior Band 1 implementation attempt was paused after creating partial schema
 
 # Band 2: Receivables & Collections delivery plan
 
-**Scope:** four capabilities in the existing Receivables space: branded PDF invoices (#12), customer account statements (#13), WhatsApp-ready payment reminders (#14) and payment ageing with manual payment promises (#16). Recurring invoices (#15) remain out of scope.
+**Original Band 2 scope:** branded PDF invoices (#12), customer account statements (#13), WhatsApp-ready payment reminders (#14) and payment ageing with manual payment promises (#16). Recurring invoices (#15) were initially deferred, then delivered in the 2026-12-06 finalisation pass as a separate, reviewed draft-generation workflow.
 
 **Data reality:** an invoice stores a description and a total amount in integer minor units. It has no line items, quantity, tax/VAT, discount or terms fields. PDFs and statements must not invent them. Payment position is always derived from allocations minus allocation reversals.
 
@@ -228,12 +232,13 @@ The prior Band 1 implementation attempt was paused after creating partial schema
 - [x] Ageing: server-side read model using reversal-aware outstanding amounts, client business timezone for "today", current/1-30/31-60/61-90/90+/no-due-date buckets, customer exposure and invoice detail.
 - [x] Payment promises API/UI: list, create, update and explicit status transitions with row locks, optimistic expected-status checks and audit events. Promises never change invoice balances.
 - [x] UI placement: invoice PDF/reminder actions in the invoice register; statement and promises in the customer profile; ageing as a tab in Invoices.
+- [x] Recurring invoices (#15): business/customer-scoped template CRUD; monthly, quarterly and annual date calculation with month-end anchor preservation; manual idempotent DRAFT generation; explicit human issue action; immutable draft snapshots; audit and locked-period enforcement. DRAFTs are excluded from allocations, reconciliation, receivables, cash-flow and reminders. No automatic sending or scheduled issuance.
 - [x] Tests: pure domain, PDF render, API route authorization, PostgreSQL integration (statement math, ageing, promises, isolation), and web component tests.
 - [x] Verification: typecheck, build, db:check, git diff --check, full test suite, focused browser smoke where practical.
 
 ## Explicit non-goals for Band 2
 
-- No recurring invoices, expenses, multi-branch work, automated WhatsApp delivery, public API, background jobs or integrations.
+- No automatic recurring invoice issuance/sending or scheduler; each draft is manually generated and explicitly issued. Expenses, multi-branch work, automated WhatsApp delivery, public API background jobs and integrations were outside the original Band 2 scope.
 - No line-item/VAT/discount model is introduced just to make an invoice PDF look conventional.
 - No promise automatically marks itself KEPT/BROKEN from an allocation, and no promise creates or reverses an allocation.
 - No production migration or release is part of this work.
@@ -246,8 +251,9 @@ The prior Band 1 implementation attempt was paused after creating partial schema
 | 13 | Customer account statements | COMPLETE | Event-based statement with opening/period/closing balances, JSON DTO, CSV and PDF exports, date-range validation and customer/business isolation. |
 | 14 | WhatsApp-ready payment reminders | COMPLETE | Server-generated message, copy to clipboard and `wa.me` share link. Nothing is sent automatically; paid/void invoices are not eligible. |
 | 16 | Payment ageing and credit control | COMPLETE | Server-side ageing buckets (including a separate no-due-date bucket) and manual, audited OPEN/KEPT/BROKEN/CANCELLED payment promises. Promises never change invoice balances. |
+| 15 | Recurring invoices | COMPLETE IN DEVELOPMENT | Monthly/quarterly/annual templates and manual idempotent draft generation; explicit issuance only; no automated sending or scheduler. |
 
-**Limitations recorded honestly:** no automated WhatsApp delivery, no invoice line items or tax fields (the data model does not store them), no promise auto-reconciliation against allocations, and no production release or deployment. Recurring invoices (#15) remain out of scope.
+**Limitations recorded honestly:** no automated WhatsApp delivery, no invoice line items or tax fields (the data model does not store them), no promise auto-reconciliation against allocations, and no production release or deployment. Recurring invoices (#15) are implemented locally as reviewed drafts; automatic issue/send remains out of scope.
 
 ## Band 2 migration and operational rollback
 
@@ -279,7 +285,7 @@ Forward-release rollback strategy (documented, not executed here):
 - Cash-flow is an estimate based on invoice due dates and recorded bill due dates, not a bank balance or a guarantee. Payment promises and recurring templates are not counted as cash.
 - Recurring expense generation is explicitly user-triggered. No always-on background worker or automatic bill payment is claimed.
 - Receipt storage is private and business-scoped, with file signature checks and authenticated access. No public/static receipt URLs are exposed.
-- No M-Pesa debit-to-expense auto-matching, double-entry ledger, tax calculation/filing, eTIMS transmission, multi-currency or recurring invoice generation (#15) is included.
+- No M-Pesa debit-to-expense auto-matching, double-entry ledger, tax calculation/filing, eTIMS transmission or multi-currency support was included in Band 3. Recurring invoices (#15) were subsequently delivered as a separate, manual draft-generation workflow.
 - Migration 0023_clean_alice.sql is additive and was applied only to the local development database. Never edit an applied migration; any future schema change must use a new reviewed migration.
 
 

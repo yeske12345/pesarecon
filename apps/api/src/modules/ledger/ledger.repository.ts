@@ -107,8 +107,8 @@ export function createPostgresLedgerRepository(database: DatabaseClient): Ledger
           COALESCE((SELECT SUM(LEAST(amount_minor,reversed_minor)) FROM transaction_totals),0)::text AS "reversedMinor",
           COALESCE((SELECT SUM(allocated_minor) FROM transaction_totals),0)::text AS "matchedMinor",
           COALESCE((SELECT SUM(CASE WHEN is_overpayment THEN 0 ELSE unallocated_minor END) FROM transaction_totals),0)::text AS "unmatchedMinor",
-          COALESCE((SELECT SUM(GREATEST(amount_due_minor-paid_minor,0)) FROM invoice_totals WHERE status<>'VOID'),0)::text AS "outstandingInvoicesMinor",
-          COALESCE((SELECT COUNT(*) FROM invoice_totals WHERE status<>'VOID' AND paid_minor>0 AND paid_minor<amount_due_minor),0)::int AS "partialInvoicesCount",
+          COALESCE((SELECT SUM(GREATEST(amount_due_minor-paid_minor,0)) FROM invoice_totals WHERE status NOT IN ('VOID','DRAFT')),0)::text AS "outstandingInvoicesMinor",
+          COALESCE((SELECT COUNT(*) FROM invoice_totals WHERE status NOT IN ('VOID','DRAFT') AND paid_minor>0 AND paid_minor<amount_due_minor),0)::int AS "partialInvoicesCount",
           COALESCE((SELECT SUM(unallocated_minor) FROM transaction_totals WHERE is_overpayment),0)::text AS "overpaymentsMinor",
           (SELECT COUNT(*)::int FROM exceptions WHERE business_id=$1 AND status IN ('OPEN','IN_REVIEW')) AS "openExceptionsCount"
       `,[businessId]);
@@ -123,7 +123,7 @@ export function createPostgresLedgerRepository(database: DatabaseClient): Ledger
         LEFT JOIN LATERAL (SELECT COALESCE(SUM(GREATEST(a.amount_minor-COALESCE(r.reversed_minor,0),0)),0) AS allocated_minor FROM allocations a LEFT JOIN LATERAL (SELECT COALESCE(SUM(ar.amount_minor),0) AS reversed_minor FROM allocation_reversals ar WHERE ar.business_id=a.business_id AND ar.allocation_id=a.id) r ON true WHERE a.business_id=e.business_id AND a.transaction_id=t.id) at ON true
         LEFT JOIN LATERAL (SELECT COALESCE(SUM(r.amount_minor),0) AS reversed_minor FROM transactions r WHERE r.business_id=t.business_id AND r.reversal_of_transaction_id=t.id) rt ON true
         LEFT JOIN LATERAL (SELECT COALESCE(SUM(GREATEST(a.amount_minor-COALESCE(r.reversed_minor,0),0)),0) AS paid_minor FROM allocations a LEFT JOIN LATERAL (SELECT COALESCE(SUM(ar.amount_minor),0) AS reversed_minor FROM allocation_reversals ar WHERE ar.business_id=a.business_id AND ar.allocation_id=a.id) r ON true WHERE a.business_id=e.business_id AND a.invoice_id=i.id) it ON true
-        WHERE e.business_id=$1 AND e.status IN ('OPEN','IN_REVIEW') ORDER BY CASE e.priority WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END,e.created_at DESC LIMIT 5`,[businessId]);
+        WHERE e.business_id=$1 AND e.status IN ('OPEN','IN_REVIEW') AND (i.id IS NULL OR i.status NOT IN ('VOID','DRAFT')) ORDER BY CASE e.priority WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END,e.created_at DESC LIMIT 5`,[businessId]);
       const openExceptions:ExceptionPreviewItem[]=exceptions.map((row)=>({id:String(row.id),type:row.type as ExceptionPreviewItem["type"],title:String(row.title),referenceCode:String(row.referenceCode),amountMinor:String(row.amountMinor),detectedAt:iso(row.detectedAt),severity:String(row.severity) as ExceptionPreviewItem["severity"]}));
       return {summary,recentTransactions:recent.map(mapTransaction) as TransactionPreviewItem[],openExceptions};
     },

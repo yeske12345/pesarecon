@@ -8,7 +8,7 @@ import {
   ValidationError,
 } from "@ujumu/shared";
 import type { FastifyPluginAsync } from "fastify";
-import { createRateLimiter } from "../../lib/rate-limit.js";
+import { createPostgresRateLimiter, type PostgresRateLimiter } from "../../lib/rate-limit.js";
 import { parseBody, parseParams, parseQuery } from "../../lib/validation.js";
 import { createAuthenticateHook } from "../../plugins/authenticate.js";
 import { UnauthorizedError } from "../auth/auth.errors.js";
@@ -35,11 +35,18 @@ import {
   type PublicDocumentRequestRecord,
 } from "./document-requests.service.js";
 
+export interface DocumentRequestsRateLimiters {
+  read: Pick<PostgresRateLimiter, "check">;
+  upload: Pick<PostgresRateLimiter, "check">;
+}
+
 export interface DocumentRequestsRoutesOptions {
   authService?: AuthService;
   documentRequestsService?: DocumentRequestsService;
   notificationsService?: NotificationsService;
   webhookPublisher?: WebhookPublisher;
+  /** Explicit limiter injection for isolated route tests. Production defaults to PostgreSQL-backed limits. */
+  rateLimiters?: DocumentRequestsRateLimiters;
 }
 
 function iso(value: Date): string {
@@ -105,7 +112,7 @@ const routes: FastifyPluginAsync<DocumentRequestsRoutesOptions> = async (app, op
     if (service) return service;
     if (!app.db) throw new ServiceUnavailableError("Database connection is not configured.");
     service = createDocumentRequestsService(
-      createPostgresDocumentRequestsRepository(app.db as DatabaseClient),
+      createPostgresDocumentRequestsRepository(app.db as DatabaseClient, options.webhookPublisher),
       {
         uploadDirectory: app.config.IMPORT_UPLOAD_DIRECTORY,
         maxFileSizeBytes: maxUpload,
@@ -118,10 +125,26 @@ const routes: FastifyPluginAsync<DocumentRequestsRoutesOptions> = async (app, op
     ? createAuthenticateHook(() => options.authService!)
     : createAuthenticateHook();
 
-  const portalReadLimiter = createRateLimiter({ limit: 120, windowMs: 60_000 });
-  const portalUploadLimiter = createRateLimiter({ limit: 20, windowMs: 60_000 });
-  function enforce(limiter: ReturnType<typeof createRateLimiter>, key: string) {
-    const decision = limiter.check(key);
+  const portalReadLimiter = options.rateLimiters?.read ?? createPostgresRateLimiter({
+    getDb: () => {
+      if (!app.db) throw new ServiceUnavailableError("Database connection is not configured.");
+      return app.db;
+    },
+    namespace: "portal_read",
+    limit: 120,
+    windowMs: 60_000,
+  });
+  const portalUploadLimiter = options.rateLimiters?.upload ?? createPostgresRateLimiter({
+    getDb: () => {
+      if (!app.db) throw new ServiceUnavailableError("Database connection is not configured.");
+      return app.db;
+    },
+    namespace: "portal_upload",
+    limit: 20,
+    windowMs: 60_000,
+  });
+  async function enforce(limiter: Pick<PostgresRateLimiter, "check">, key: string) {
+    const decision = await limiter.check(key);
     if (!decision.allowed) {
       throw new RateLimitedError("Too many requests for this link. Try again shortly.");
     }
@@ -172,11 +195,6 @@ const routes: FastifyPluginAsync<DocumentRequestsRoutesOptions> = async (app, op
       payloadSummary: { documentRequestId: created.request.id, category: created.request.documentCategory },
       parameters: [created.request.title, created.request.period ?? ""],
     }).catch((error) => app.log.warn({ businessId, eventType: "DOCUMENT_REQUEST_CREATED", error: error instanceof Error ? error.name : "unknown" }, "Notification dispatch failed."));
-    await options.webhookPublisher?.publish({
-      businessId, eventType: "document_request.created",
-      dedupeKey: ["document_request.created", created.request.id].join(":"),
-      payload: { documentRequestId: created.request.id, documentCategory: created.request.documentCategory },
-    }).catch((error) => app.log.warn({ businessId, eventType: "document_request.created", error: error instanceof Error ? error.name : "unknown" }, "Webhook outbox publish failed."));
     return reply.status(201).send({
       data: {
         request: requestJson(created.request),
@@ -230,7 +248,7 @@ const routes: FastifyPluginAsync<DocumentRequestsRoutesOptions> = async (app, op
     reply.header("referrer-policy", "no-referrer");
     reply.header("x-content-type-options", "nosniff");
     const { token } = parseParams(documentRequestTokenParams, request.params);
-    enforce(portalReadLimiter, `doc-read:${request.ip}`);
+    await enforce(portalReadLimiter, `doc-read:${request.ip}`);
     const record = await getService().getPublicRequest(token);
     if (!record) throw new NotFoundError("This document request link is invalid or has expired.");
     return { data: { request: publicJson(record) } };
@@ -241,7 +259,7 @@ const routes: FastifyPluginAsync<DocumentRequestsRoutesOptions> = async (app, op
     reply.header("referrer-policy", "no-referrer");
     reply.header("x-content-type-options", "nosniff");
     const { token } = parseParams(documentRequestTokenParams, request.params);
-    enforce(portalUploadLimiter, `doc-upload:${request.ip}`);
+    await enforce(portalUploadLimiter, `doc-upload:${request.ip}`);
     let uploaded: { filename: string; mimetype: string; buffer: Buffer } | null = null;
     try {
       for await (const part of request.parts()) {

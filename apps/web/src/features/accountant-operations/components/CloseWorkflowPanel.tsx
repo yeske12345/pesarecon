@@ -1,8 +1,7 @@
 import * as React from "react";
 import { AlertCircle, CheckCircle2, ClipboardList, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { UjumuEmpty, UjumuPanel, UjumuPanelHeader, UjumuPill, UjumuProgress } from "@/components/design/ujumu";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -44,8 +43,8 @@ function isOverdue(task: ClosePeriodTask, timeZone: string): boolean {
 function fieldClass() {
   return "h-9 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 }
-function taskPriorityVariant(priority: CloseTaskPriority): "neutral"|"warning"|"danger" {
-  return priority === "URGENT" ? "danger" : priority === "HIGH" ? "warning" : "neutral";
+function taskPriorityTone(priority: CloseTaskPriority): "neutral"|"review"|"blocked" {
+  return priority === "URGENT" ? "blocked" : priority === "HIGH" ? "review" : "neutral";
 }
 
 export function CloseWorkflowPanel({
@@ -165,22 +164,22 @@ export function CloseWorkflowPanel({
     catch (cause) { setError(cause instanceof Error?cause.message:"Could not update the task."); }
   };
 
-  return <Card className="mt-4 border-[#d5e8db] dark:border-[#34473c]">
-    <CardHeader className="pb-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2"><ClipboardList className="h-4 w-4 text-[#008F4C]"/><CardTitle className="text-sm">Close checklist & review</CardTitle></div>
-        <Badge variant={status==="CLOSED"?"success":status==="CHANGES_REQUESTED"?"warning":status==="APPROVED"?"success":"neutral"}>{WORKFLOW_LABEL[status]}</Badge>
-      </div>
-      <CardDescription>Tasks, ownership and period sign-off for {period}. Checklist completion does not itself alter financial records.</CardDescription>
-    </CardHeader>
-    <CardContent className="space-y-4">
+  return <UjumuPanel className="mt-4">
+    <UjumuPanelHeader
+      icon={<ClipboardList />}
+      eyebrow="Close checklist"
+      title="Close checklist & review"
+      description={`Tasks, ownership and period sign-off for ${period}. Checklist completion does not itself alter financial records.`}
+      action={<UjumuPill tone={status==="CLOSED"||status==="APPROVED"?"success":status==="CHANGES_REQUESTED"?"review":"neutral"}>{WORKFLOW_LABEL[status]}</UjumuPill>}
+    />
+    <div className="space-y-4 p-5 pt-4">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {[["Tasks",tasks.length],["Completed",completed],["Required left",required.length-completedRequired],["Overdue",overdue],["Unassigned",unassigned]].map(([label,value])=>
-          <div key={label} className="rounded-lg bg-muted/35 p-2.5"><p className="text-[10px] text-muted-foreground">{label}</p><p className="mt-1 text-lg font-semibold tabular-nums">{value}</p></div>)}
+          <div key={label} className="rounded-xl bg-[var(--uj-neutral-bg)] p-2.5"><p className="text-[10px] text-muted-foreground">{label}</p><p className="mt-1 text-lg font-semibold tabular-nums">{value}</p></div>)}
       </div>
       {tasks.length>0&&<div className="space-y-1.5">
         <div className="flex items-center justify-between text-[11px] text-muted-foreground"><span>Required task progress</span><span className="font-semibold text-foreground">{completedRequired}/{required.length}</span></div>
-        <div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-[#00A859] transition-all" style={{width:(required.length?completedRequired/required.length*100:0)+"%"}}/></div>
+        <UjumuProgress value={required.length?completedRequired/required.length*100:0} />
       </div>}
 
       {canManage&&status!=="CLOSED"&&status!=="APPROVED"&&status!=="READY_FOR_FILING"&&<div className="rounded-xl border border-border p-3">
@@ -204,16 +203,16 @@ export function CloseWorkflowPanel({
       </div>
       {tasksQuery.isPending||templatesQuery.isPending?<p className="py-4 text-xs text-muted-foreground">Loading close tasks...</p>
         :tasksQuery.isError?<p role="alert" className="text-xs text-destructive">{tasksQuery.error.message}</p>
-        :filteredTasks.length===0?<div className="rounded-lg border border-dashed border-border p-5 text-center"><p className="text-xs font-medium">{tasks.length?"No tasks match this filter.":"No tasks generated for this period yet."}</p><p className="mt-1 text-[11px] text-muted-foreground">Choose a starter checklist or add a task to begin.</p></div>
+        :filteredTasks.length===0?<UjumuEmpty title={tasks.length?"No tasks match this filter.":"No tasks generated for this period yet."} description="Choose a starter checklist or add a task to begin." />
         :<div className="space-y-2">
           {filteredTasks.map((task)=>{
             const due = isOverdue(task, businessTimezone);
             return <div key={task.id} className="rounded-xl border border-border p-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2"><p className={"text-xs font-semibold "+(task.status==="COMPLETED"?"text-muted-foreground line-through":"")}>{task.title}</p>{task.isRequired&&<Badge variant="neutral">Required</Badge>}{due&&<Badge variant="warning">Overdue</Badge>}</div>
+                  <div className="flex flex-wrap items-center gap-2"><p className={"text-xs font-semibold "+(task.status==="COMPLETED"?"text-muted-foreground line-through":"")}>{task.title}</p>{task.isRequired&&<UjumuPill tone="neutral">Required</UjumuPill>}{due&&<UjumuPill tone="review">Overdue</UjumuPill>}</div>
                   {task.instructions&&<p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{task.instructions}</p>}
-                  <div className="mt-2 flex flex-wrap gap-1.5"><Badge variant="neutral">{task.category}</Badge><Badge variant={taskPriorityVariant(task.priority)}>{task.priority}</Badge><span className="text-[10px] text-muted-foreground">{task.dueDate?"Due "+task.dueDate:"No due date"}</span></div>
+                  <div className="mt-2 flex flex-wrap gap-1.5"><UjumuPill tone="neutral">{task.category}</UjumuPill><UjumuPill tone={taskPriorityTone(task.priority)}>{task.priority}</UjumuPill><span className="text-[10px] text-muted-foreground">{task.dueDate?"Due "+task.dueDate:"No due date"}</span></div>
                 </div>
                 {canManage&&status!=="CLOSED"&&status!=="APPROVED"&&status!=="READY_FOR_FILING"&&<Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-destructive" title="Delete task" disabled={busy} onClick={()=>{if(window.confirm("Remove this task from the close checklist?"))void deleteTask.mutateAsync(task.id).catch((cause)=>setError(cause instanceof Error?cause.message:"Could not remove task."));}}><Trash2 className="h-3.5 w-3.5"/></Button>}
               </div>
@@ -267,6 +266,6 @@ export function CloseWorkflowPanel({
         {message&&<p role="status" className="mt-2 text-[11px] text-emerald-700 dark:text-emerald-300">{message}</p>}
         {error&&<p role="alert" className="mt-2 text-[11px] text-destructive">{error}</p>}
       </div>
-    </CardContent>
-  </Card>;
+    </div>
+  </UjumuPanel>;
 }

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Archive, FileUp, FileText, HandCoins, RotateCcw, Search, Users } from "lucide-react";
 import { PageHeader } from "@/components/common/PageHeader";
+import { UjumuMetric } from "@/components/design/ujumu";
 import { BusinessRequiredState, EmptyState, ErrorState, LoadingState } from "@/components/common/StateViews";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -44,9 +45,16 @@ export function CustomersPage() {
   if (isUnavailable) return <ErrorState title="Unable to load client businesses" description="The business directory could not be retrieved." onRetry={retryBusinessDirectory} />;
   if (!selectedBusinessId) return <BusinessRequiredState title="Add a client business to manage customers" description="Customer records belong to a specific client. Add your first client business, then return here to create and manage its customers." />;
 
-  return <div className="space-y-6">
+  return <div className="ujumu-redesign space-y-6">
     <PageHeader title="Customers" description={`Customer directory for ${selectedBusiness.name}. Records are isolated to this client business.`} badge={<Badge variant="success">Live workspace data</Badge>} actions={canManage ? <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setShowImport((value) => !value)}><FileUp className="h-4 w-4" />Import Customers</Button><CustomerDialog onSave={(input) => createMutation.mutateAsync(input).then(() => undefined)} /></div> : undefined} />
     {showImport && canManage && <CustomerImportPanel businessId={selectedBusinessId} onImported={() => { setShowImport(false); setSearch(""); setIncludeArchived(false); }} onClose={() => setShowImport(false)} />}
+    {!query.isPending && !query.isError && customers.length > 0 ? (
+      <div className="grid gap-3 sm:grid-cols-3">
+        <UjumuMetric label="Customers in view" value={customers.length} helper={includeArchived ? "Active and archived records" : "Current client directory"} tone="info" />
+        <UjumuMetric label="Active" value={customers.filter((customer) => !customer.archivedAt).length} helper="Available for new invoices" tone="success" />
+        <UjumuMetric label="Archived" value={customers.filter((customer) => Boolean(customer.archivedAt)).length} helper="Historical customer records" tone="neutral" />
+      </div>
+    ) : null}
     <Card>
       <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:max-w-sm"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" /><Input aria-label="Search customers" placeholder="Search name, phone, email or reference..." value={search} onChange={(event) => setSearch(event.target.value)} className="pl-9" /></div>

@@ -39,7 +39,7 @@ export function CustomerDialog({ customer, onSave, open: controlledOpen, onOpenC
   };
   return <Dialog open={open} onOpenChange={setOpen}>
     {controlledOpen === undefined && <DialogTrigger asChild>{customer ? <Button size="sm" variant="outline"><Pencil className="h-3.5 w-3.5" />Edit</Button> : <Button size="sm"><Plus className="h-4 w-4" />Add Customer</Button>}</DialogTrigger>}
-    <DialogContent>
+    <DialogContent className="ujumu-dialog">
       <DialogHeader><DialogTitle>{customer ? "Edit Customer" : "Add Customer"}</DialogTitle><DialogDescription>Customer details are stored only within the selected client business.</DialogDescription></DialogHeader>
       <form onSubmit={handleSubmit(submit)} className="space-y-4" noValidate>
         <div className="space-y-1.5"><Label htmlFor="customer-name">Customer Name</Label><Input id="customer-name" aria-invalid={Boolean(errors.name)} {...register("name")} />{errors.name && <p className="text-xs text-destructive">{errors.name.message}</p>}</div>

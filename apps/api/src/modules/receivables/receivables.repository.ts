@@ -94,7 +94,7 @@ export function createPostgresReceivablesRepository(database: DatabaseClient): R
         GREATEST(i.amount_due_minor - COALESCE(balance.paid_minor, 0), 0)::text AS "outstandingMinor",
         i.currency, i.issue_date::text AS "issueDate", i.due_date::text AS "dueDate",
         i.payment_reference AS "paymentReference", i.description,
-        CASE WHEN i.status = 'VOID' THEN 'VOID'
+        CASE WHEN i.status = 'VOID' THEN 'VOID' WHEN i.status = 'DRAFT' THEN 'DRAFT'
           WHEN COALESCE(balance.paid_minor, 0) >= i.amount_due_minor THEN 'PAID'
           WHEN COALESCE(balance.paid_minor, 0) > 0 THEN 'PARTIALLY_PAID' ELSE 'OPEN' END AS status
       FROM invoices i
@@ -183,7 +183,7 @@ export function createPostgresReceivablesRepository(database: DatabaseClient): R
             'Invoice ' || i.invoice_number || ' issued' || CASE WHEN NULLIF(btrim(i.description), '') IS NOT NULL THEN ': ' || i.description ELSE '' END AS description,
             i.amount_due_minor::text AS "debitMinor", '0' AS "creditMinor"
           FROM invoices i
-          WHERE i.business_id = ${businessId} AND i.customer_id = ${customerId} AND i.status <> 'VOID'
+          WHERE i.business_id = ${businessId} AND i.customer_id = ${customerId} AND i.status NOT IN ('VOID','DRAFT')
           UNION ALL
           SELECT a.id::text, 'ALLOCATION', (COALESCE(t.transaction_at, a.created_at) AT TIME ZONE ${timezone})::date::text,
             COALESCE(t.receipt_code, 'ALLOC-' || left(a.id::text, 8)),
@@ -227,7 +227,7 @@ export function createPostgresReceivablesRepository(database: DatabaseClient): R
           ) reversed ON TRUE
           WHERE a.business_id = i.business_id AND a.invoice_id = i.id
         ) balance ON TRUE
-        WHERE i.business_id = ${businessId} AND i.status <> 'VOID'
+        WHERE i.business_id = ${businessId} AND i.status NOT IN ('VOID','DRAFT')
           AND i.amount_due_minor > COALESCE(balance.paid_minor, 0)
         ORDER BY i.due_date NULLS LAST, i.issue_date, i.invoice_number, i.id
       `;
@@ -322,7 +322,7 @@ export function createPostgresReceivablesRepository(database: DatabaseClient): R
           INNER JOIN customers c ON c.business_id = b.id AND c.id = ${input.customerId}
           WHERE b.id = ${input.businessId}
             AND (${invoiceId}::uuid IS NULL OR EXISTS (
-              SELECT 1 FROM invoices i WHERE i.business_id = b.id AND i.id = ${invoiceId}::uuid AND i.customer_id = c.id AND i.status <> 'VOID'
+              SELECT 1 FROM invoices i WHERE i.business_id = b.id AND i.id = ${invoiceId}::uuid AND i.customer_id = c.id AND i.status NOT IN ('VOID','DRAFT')
             ))
           RETURNING id
         `;
@@ -378,7 +378,7 @@ export function createPostgresReceivablesRepository(database: DatabaseClient): R
           const [invoice] = await tx<{ id: string }[]>`
             SELECT i.id FROM invoices i
             INNER JOIN customers c ON c.business_id = i.business_id AND c.id = i.customer_id
-            WHERE i.business_id = ${input.businessId} AND i.id = ${nextInvoiceId} AND i.customer_id = ${input.customerId} AND i.status <> 'VOID'
+            WHERE i.business_id = ${input.businessId} AND i.id = ${nextInvoiceId} AND i.customer_id = ${input.customerId} AND i.status NOT IN ('VOID','DRAFT')
             LIMIT 1
           `;
           if (!invoice) throw new ConflictError("The linked invoice must belong to this customer and must not be void.");

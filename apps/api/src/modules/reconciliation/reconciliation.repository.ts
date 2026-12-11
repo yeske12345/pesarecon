@@ -1,4 +1,5 @@
 import type { DatabaseClient, SqlExecutor } from "@ujumu/database";
+import type { WebhookPublisher } from "../api-access/webhook-delivery.js";
 import { ConflictError, formatMoneyMinorUnits, type MatchConfidence, type MatchProposalStatus, type ReconciliationResultOutcome, type ReconciliationRunStatus } from "@ujumu/shared";
 import type { MatchProposal as DomainMatchProposal, ReconciliationInput, ReconciliationResult as DomainReconciliationResult, ReconciliationSettings, ReconciliationTransaction, ReconciliationInvoice } from "@ujumu/reconciliation";
 
@@ -156,7 +157,7 @@ async function readRunDetail(sql: SqlExecutor, businessId: string, runId: string
   return { run: mapRun(run), proposals: mappedProposals, results: mappedResults };
 }
 
-export function createPostgresReconciliationRepository(database: DatabaseClient): ReconciliationRepository {
+export function createPostgresReconciliationRepository(database: DatabaseClient, webhookPublisher?: WebhookPublisher): ReconciliationRepository {
   const { sql } = database;
 
   async function canReadBusiness(businessId: string, userId: string): Promise<boolean> {
@@ -268,7 +269,7 @@ export function createPostgresReconciliationRepository(database: DatabaseClient)
           ) reversed ON true
           WHERE a.business_id = i.business_id AND a.invoice_id = i.id
         ) allocated ON true
-        WHERE i.business_id = ${input.businessId} AND i.status <> 'VOID'
+        WHERE i.business_id = ${input.businessId} AND i.status NOT IN ('VOID','DRAFT')
         ORDER BY i.issue_date, i.invoice_number, i.id
       `;
 
@@ -483,6 +484,27 @@ export function createPostgresReconciliationRepository(database: DatabaseClient)
           VALUES (${input.businessId}, ${input.userId}, 'RECONCILIATION_RUN_COMPLETED', 'RECONCILIATION_RUN', ${run.id},
             ${JSON.stringify({ rulesVersion: "v2", transactionCount: input.result.summary.transactionCount, invoiceCount: input.result.summary.invoiceCount, matchedCount: input.result.summary.matchedCount, suggestedCount: input.result.summary.suggestedCount, unmatchedCount: input.result.summary.unmatchedCount })}::jsonb)
         `;
+        await webhookPublisher?.publish({
+          businessId: input.businessId,
+          eventType: "reconciliation.completed",
+          dedupeKey: ["reconciliation.completed", run.id].join(":"),
+          payload: {
+            reconciliationRunId: run.id,
+            matchedCount: input.result.summary.matchedCount,
+            unmatchedCount: input.result.summary.unmatchedCount,
+          },
+        }, tx);
+        if (input.result.summary.unmatchedCount > 0) {
+          await webhookPublisher?.publish({
+            businessId: input.businessId,
+            eventType: "exception.created",
+            dedupeKey: ["exception.created", "reconciliation", run.id].join(":"),
+            payload: {
+              reconciliationRunId: run.id,
+              unmatchedCount: input.result.summary.unmatchedCount,
+            },
+          }, tx);
+        }
         return readRunDetail(tx, input.businessId, run.id);
       });
     },

@@ -22,15 +22,24 @@ const testEnv = loadEnv({
   LOG_LEVEL: "silent",
 });
 
+interface InMemoryPasswordResetToken {
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+  usedAt: Date | null;
+}
+
 interface InMemoryAuthStore {
   users: AuthUserRecord[];
   sessions: AuthSessionRecord[];
+  passwordResetTokens: InMemoryPasswordResetToken[];
   repository: AuthRepository;
 }
 
 function createInMemoryAuthStore(now: () => Date = () => new Date()): InMemoryAuthStore {
   const users: AuthUserRecord[] = [];
   const sessions: AuthSessionRecord[] = [];
+  const passwordResetTokens: InMemoryPasswordResetToken[] = [];
 
   const repository: AuthRepository = {
     async findUserByEmail(email) {
@@ -92,9 +101,37 @@ function createInMemoryAuthStore(now: () => Date = () => new Date()): InMemoryAu
         session.revokedAt = revokedAt;
       }
     },
+
+    async createPasswordResetToken(input) {
+      for (const token of passwordResetTokens) {
+        if (token.userId === input.userId && token.usedAt === null) token.usedAt = now();
+      }
+      passwordResetTokens.push({ ...input, usedAt: null });
+    },
+
+    async revokePasswordResetToken(tokenHash, usedAt) {
+      const token = passwordResetTokens.find((entry) => entry.tokenHash === tokenHash && entry.usedAt === null);
+      if (token) token.usedAt = usedAt;
+    },
+
+    async consumePasswordResetTokenAndSetPassword(input) {
+      const token = passwordResetTokens.find((entry) =>
+        entry.tokenHash === input.tokenHash && entry.usedAt === null && entry.expiresAt.getTime() > input.now.getTime()
+      );
+      if (!token) return false;
+      token.usedAt = input.now;
+      const user = users.find((entry) => entry.id === token.userId);
+      if (!user) return false;
+      user.passwordHash = input.passwordHash;
+      user.updatedAt = input.now;
+      for (const session of sessions) {
+        if (session.userId === user.id && session.revokedAt === null) session.revokedAt = input.now;
+      }
+      return true;
+    },
   };
 
-  return { users, sessions, repository };
+  return { users, sessions, passwordResetTokens, repository };
 }
 
 function extractSessionCookiePair(setCookieHeader: string | string[] | undefined): {
@@ -120,9 +157,13 @@ async function createAuthTestApp(options?: {
   let currentTime = new Date("2026-11-28T10:00:00.000Z");
   const now = options?.now ?? (() => currentTime);
   const store = createInMemoryAuthStore(now);
+  const sentPasswordResetEmails: Array<{ email: string; token: string }> = [];
   const authService = createAuthService(store.repository, {
     now,
     sessionTtlMs: options?.sessionTtlMs,
+    sendPasswordResetEmail: async (email, token) => {
+      sentPasswordResetEmails.push({ email, token });
+    },
   });
 
   const app = await buildApp({
@@ -144,6 +185,7 @@ async function createAuthTestApp(options?: {
     app,
     store,
     authService,
+    sentPasswordResetEmails,
     advanceTimeMs(ms: number) {
       currentTime = new Date(currentTime.getTime() + ms);
     },
@@ -555,6 +597,118 @@ describe("auth routes and authenticate preHandler", () => {
       });
       expect(afterLogoutMe.statusCode).toBe(401);
       expect(afterLogoutMe.json().error.code).toBe("UNAUTHORIZED");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("sends a one-time reset link, changes the password, and revokes every active session", async () => {
+    const { app, store, sentPasswordResetEmails } = await createAuthTestApp();
+    try {
+      const registration = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register",
+        payload: {
+          email: "reset-me@ujumu.test",
+          password: "OriginalPassword!99",
+          fullName: "Reset Account",
+        },
+      });
+      expect(registration.statusCode).toBe(201);
+      const { cookiePair } = extractSessionCookiePair(registration.headers["set-cookie"]);
+
+      const requested = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/forgot-password",
+        payload: { email: "RESET-ME@ujumu.test" },
+      });
+      expect(requested.statusCode).toBe(200);
+      expect(requested.json().data.message).toContain("If an account exists");
+      expect(sentPasswordResetEmails).toHaveLength(1);
+      expect(sentPasswordResetEmails[0]?.email).toBe("reset-me@ujumu.test");
+      const rawToken = sentPasswordResetEmails[0]!.token;
+      expect(rawToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(store.passwordResetTokens[0]?.tokenHash).not.toBe(rawToken);
+
+      const changed = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/reset-password",
+        payload: { token: rawToken, password: "NewSecurePassword!88" },
+      });
+      expect(changed.statusCode).toBe(200);
+      expect(changed.json().data.reset).toBe(true);
+      expect(store.passwordResetTokens[0]?.usedAt).not.toBeNull();
+      expect(store.sessions[0]?.revokedAt).not.toBeNull();
+
+      const oldSession = await app.inject({
+        method: "GET",
+        url: "/api/v1/auth/me",
+        headers: { cookie: cookiePair },
+      });
+      expect(oldSession.statusCode).toBe(401);
+
+      const oldPassword = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { email: "reset-me@ujumu.test", password: "OriginalPassword!99" },
+      });
+      expect(oldPassword.statusCode).toBe(401);
+
+      const newPassword = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        payload: { email: "reset-me@ujumu.test", password: "NewSecurePassword!88" },
+      });
+      expect(newPassword.statusCode).toBe(200);
+
+      const replay = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/reset-password",
+        payload: { token: rawToken, password: "AnotherPassword!88" },
+      });
+      expect(replay.statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("returns the same forgot-password response for an unknown email and expires old links", async () => {
+    const { app, store, sentPasswordResetEmails, advanceTimeMs } = await createAuthTestApp();
+    try {
+      const unknown = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/forgot-password",
+        payload: { email: "unknown@ujumu.test" },
+      });
+      expect(unknown.statusCode).toBe(200);
+      expect(unknown.json().data.message).toContain("If an account exists");
+      expect(sentPasswordResetEmails).toHaveLength(0);
+
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/register",
+        payload: {
+          email: "expires@ujumu.test",
+          password: "OriginalPassword!99",
+          fullName: "Expiry Account",
+        },
+      });
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/forgot-password",
+        payload: { email: "expires@ujumu.test" },
+      });
+      const token = sentPasswordResetEmails[0]?.token;
+      expect(token).toBeTypeOf("string");
+
+      advanceTimeMs(31 * 60 * 1_000);
+      const expired = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/reset-password",
+        payload: { token, password: "NewSecurePassword!88" },
+      });
+      expect(expired.statusCode).toBe(401);
+      expect(store.passwordResetTokens[0]?.usedAt).toBeNull();
     } finally {
       await app.close();
     }
